@@ -55,6 +55,8 @@ export interface Lookup {
   tool(key: string, params?: Params): string;
   /** A list from the current tool's own table, such as note names. */
   list(key: string): string[];
+  /** A subtree of the shared table, for code that takes a whole table. */
+  raw(path: string): unknown;
 }
 
 export function createLookup(island: Island): Lookup {
@@ -71,10 +73,19 @@ export function createLookup(island: Island): Lookup {
       const value = walk(island.tool, key);
       return Array.isArray(value) ? value : [];
     },
+    raw: (path) => walk(island.ui, path),
   };
 }
 
 let cached: Lookup | null = null;
+
+/**
+ * Sets the lookup directly. Unit tests run in Node with no page, and install the
+ * English table here so code under test reads real copy rather than key paths.
+ */
+export function installIsland(island: Island): void {
+  cached = createLookup(island);
+}
 
 /** The page's lookup, read from the island once. */
 export function lookup(): Lookup {

@@ -7,7 +7,7 @@
  * core is served from our own origin, so using it still involves no third-party
  * request and no upload.
  */
-import { audioError, type AudioError, type AudioErrorCode } from './errors';
+import { audioError, type AudioError, type AudioErrorCode, type KeyedFix } from './errors';
 import { describeError, environment } from './diagnose';
 import { encodeWav, type WavBitDepth } from './encode-wav';
 import { FFMPEG_CORE_VERSION } from './ffmpeg-version';
@@ -210,12 +210,8 @@ const STALL_TIMEOUT_MS = 30_000;
  */
 export function unsupportedError(reason: FFmpegBlocker): AudioError {
   const ios = /^ios-/.test(String(environment().ua_class));
-  const fix =
-    reason === 'low-memory'
-      ? 'This device has too little memory for the converter. MP3 and WAV work here without it.'
-      : ios
-        ? 'The converter needs iOS 16.4 or later. MP3 and WAV work on this iPhone without it.'
-        : undefined;
+  const fix: KeyedFix | undefined =
+    reason === 'low-memory' ? { key: 'lowMemory' } : ios ? { key: 'iosVersion' } : undefined;
   return audioError('ffmpeg-unsupported', fix, { stage: 'support', blocker: reason, ...environment() });
 }
 
@@ -235,7 +231,7 @@ export async function loadFFmpeg(
   if (failure) {
     // The same answer without another download, marked so the report shows the
     // loop has stopped.
-    throw audioError(failure.code, failure.fix, { ...failure.detail, remembered: true });
+    throw audioError(failure.code, failure.fixKey ?? failure.fix, { ...failure.detail, remembered: true });
   }
 
   loading = (async () => {
@@ -315,7 +311,7 @@ function loadFailure(err: unknown, stage: LoadStage, received: number): AudioErr
   if (stage !== 'load') {
     return audioError(
       'ffmpeg-load-failed',
-      'The converter download stopped. Check your connection and press the button again. Nothing is uploaded — only the converter code is downloaded.',
+      { key: 'converterStalled' },
       detail
     );
   }
@@ -326,7 +322,7 @@ function loadFailure(err: unknown, stage: LoadStage, received: number): AudioErr
   if (deterministic || startFailures >= 2) {
     failure = audioError(
       'ffmpeg-load-failed',
-      'The converter downloaded but will not start on this device. MP3 and WAV work without it.',
+      { key: 'converterWontStart' },
       detail
     );
     // Nothing will load from it again in this page.
@@ -335,7 +331,7 @@ function loadFailure(err: unknown, stage: LoadStage, received: number): AudioErr
   }
   return audioError(
     'ffmpeg-load-failed',
-    'The converter downloaded but did not start. Press the button again to retry: it will not download again. MP3 and WAV work without it.',
+    { key: 'converterDidNotStart' },
     detail
   );
 }

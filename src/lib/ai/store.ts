@@ -14,6 +14,7 @@
  * because a 64 MB download on a phone is a minute of someone's life and a
  * percentage is the difference between waiting and leaving.
  */
+import { KeyedError } from '../audio/errors';
 import { MODELS_VERSION } from './models';
 
 /** Cache Storage bucket. Bumping this abandons every previously stored model. */
@@ -86,10 +87,7 @@ async function verify(bytes: ArrayBuffer, expected: string, file: string): Promi
   if (typeof crypto?.subtle?.digest !== 'function') return;
   const actual = toHex(await crypto.subtle.digest('SHA-256', bytes));
   if (actual !== expected) {
-    throw new Error(
-      `${file} did not download correctly (checksum mismatch). ` +
-        'Check your connection and try again.'
-    );
+    throw new KeyedError('checksum', { file });
   }
 }
 

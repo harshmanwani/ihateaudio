@@ -58,7 +58,8 @@ export function duration(seconds: number): string {
  * Accepts "90", "1:30", "1:30.5", "01:02:03.25". Returns null if unparseable.
  */
 export function parseTimecode(input: string): number | null {
-  const text = input.trim();
+  // A decimal comma is how most of Europe and Latin America write 12,5.
+  const text = input.trim().replace(',', '.');
   if (!text) return null;
   if (!/^\d{1,3}(:\d{1,2}){0,2}(\.\d{1,3})?$/.test(text)) return null;
   const parts = text.split(':');

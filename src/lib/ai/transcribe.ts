@@ -20,6 +20,7 @@
  * The worker is handed our own origin and the library is configured to refuse
  * anything else.
  */
+import { KeyedError } from '../audio/errors';
 import { resampleChannel } from '../audio/resample';
 import { MODELS_VERSION, WHISPER } from './models';
 import { TRANSFORMERS_VERSION } from './transformers-version';
@@ -189,7 +190,7 @@ export async function transcribe(
     const onError = (event: ErrorEvent): void => {
       cleanup();
       resetWorker();
-      reject(new Error(event.message || 'The transcriber failed to start.'));
+      reject(event.message ? new Error(event.message) : new KeyedError('transcriberFailed'));
     };
 
     const onMessage = (event: MessageEvent<WorkerMessage & { id: number }>): void => {

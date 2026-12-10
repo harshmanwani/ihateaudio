@@ -21,8 +21,10 @@ import {
   verifiedCuts,
   type ContentKind,
   type Plan,
+  type Destination,
   type Route,
 } from './audio/fit';
+import { t } from './i18n';
 import { classify } from './audio/classify';
 import { findSilence, setChannels, slice } from './audio/dsp';
 import { exportAudio, formatById } from './audio/export';
@@ -45,6 +47,31 @@ interface Outcome {
   parts: number;
   partBytes: number;
   totalBytes: number;
+}
+
+/** A ceiling's label in the page's language, such as "Gmail, 25 MB". */
+function ceilingLabel(ceiling: { id: string; label: string }): string {
+  const key = `sendRuntime.ceilings.${ceiling.id}.label`;
+  const label = t(key);
+  return label === key ? ceiling.label : label;
+}
+
+/** A route's left-hand label, rebuilt in the page's language. */
+function routeTitle(route: Route, destination: Destination): string {
+  if (route.kind === 'asis') return t('sendRuntime.routes.asIs');
+  if (route.kind === 'escape') return t(`sendRuntime.destinations.${destination.id}.escapeTitle`);
+  const label = formatById(route.format).label.replace(' (AAC)', '');
+  const head =
+    route.parts === 1 ? t('sendRuntime.routes.oneFile') : t('sendRuntime.routes.parts', { n: route.parts });
+  const channels = route.mono ? ` ${t('sendRuntime.routes.mono')}` : '';
+  return `${head} · ${label} ${route.bitrate}k${channels}`;
+}
+
+/** A route's reason in the page's language. */
+function routeReason(route: Route, destination: Destination): string {
+  if (route.kind === 'asis') return t('sendRuntime.routes.asIsWhy');
+  if (route.kind === 'escape') return t(`sendRuntime.destinations.${destination.id}.escapeReason`);
+  return route.reasonKey ? t(`sendRuntime.routes.${route.reasonKey}`, { n: route.parts }) : route.reason;
 }
 
 export function createSendTool(destinationId: string): ToolRuntime | null {
@@ -207,7 +234,7 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
           const title = document.createElement('span');
           title.className = 'route__title';
           const name = document.createElement('span');
-          name.textContent = route.title;
+          name.textContent = routeTitle(route, destination);
           title.append(name);
 
           /*
@@ -219,7 +246,7 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
           if (index === current.recommended) {
             const badge = document.createElement('span');
             badge.className = 'chip chip--brand route__badge';
-            badge.textContent = 'Recommended';
+            badge.textContent = t('sendRuntime.recommended');
             title.append(badge);
           }
 
@@ -232,7 +259,7 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
 
           const reason = document.createElement('span');
           reason.className = 'route__reason';
-          reason.textContent = route.reason;
+          reason.textContent = routeReason(route, destination);
 
           row.append(radio, title, size, reason);
           list.append(row);
@@ -319,7 +346,7 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
         };
 
         // What you have.
-        label(topY - 8 * dpr, 'What you have', false);
+        label(topY - 8 * dpr, t('sendRuntime.whatYouHave'), false);
         bar(
           topY,
           sourceBytes,
@@ -328,7 +355,7 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
         );
 
         // What you would send.
-        label(bottomY - 8 * dpr, 'What you would send', false);
+        label(bottomY - 8 * dpr, t('sendRuntime.whatYouWouldSend'), false);
         if (route) {
           if (route.kind === 'escape') {
             bar(bottomY, sourceBytes, `color-mix(in oklch, ${ink} 30%, transparent)`, false);
@@ -367,29 +394,35 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
         if (!caption || !plan) return;
 
         if (!route) {
-          caption.textContent =
-            `Nothing gets this under ${filesize(plan.budget)} without sounding bad. ` +
-            'Trimming it first is the better move.';
+          caption.textContent = t('sendRuntime.nothingFits', { budget: filesize(plan.budget) });
           return;
         }
 
         const ceiling = ceilingFor(root);
         const tax =
           destination.overhead > 1
-            ? ` ${ceiling.label.split(',')[0]?.trim() ?? 'The limit'} is ${filesize(ceiling.bytes)}, but attachments are encoded on the way out, so the real ceiling is ${filesize(plan.budget)}.`
+            ? ' ' +
+              t('sendRuntime.tax', {
+                name: ceilingLabel(ceiling).split(',')[0]?.trim() || t('sendRuntime.theLimit'),
+                size: filesize(ceiling.bytes),
+                budget: filesize(plan.budget),
+              })
             : '';
 
         const outcome = outcomeOf(route);
         if (route.kind === 'asis') {
-          caption.textContent = `This is already under ${filesize(plan.budget)}.${tax}`;
+          caption.textContent = t('sendRuntime.alreadyUnder', { budget: filesize(plan.budget) }) + tax;
         } else if (route.kind === 'escape') {
-          caption.textContent = `${route.reason}${tax}`;
+          caption.textContent = `${routeReason(route, destination)}${tax}`;
         } else if (outcome.parts > 1) {
           caption.textContent =
-            `${outcome.parts} files, each under ${filesize(plan.budget)}, cut at pauses so ` +
-            `none of them opens mid-word.${tax}`;
+            t('sendRuntime.parts', { n: outcome.parts, budget: filesize(plan.budget) }) + tax;
         } else {
-          caption.textContent = `One file of about ${filesize(outcome.totalBytes)}, under the ${filesize(plan.budget)} that fits.${tax}`;
+          caption.textContent =
+            t('sendRuntime.oneFile', {
+              size: filesize(outcome.totalBytes),
+              budget: filesize(plan.budget),
+            }) + tax;
         }
 
         if (audition) audition.disabled = route.kind === 'asis' || route.kind === 'escape';
@@ -412,8 +445,9 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
         if (chosen && !plan.routes.some((route) => route.id === chosen)) chosen = null;
 
         if (ceilingNote) {
-          ceilingNote.textContent = ceiling.note ?? '';
-          ceilingNote.hidden = !ceiling.note;
+          const note = ceiling.note ? t(`sendRuntime.ceilings.${ceiling.id}.note`) : '';
+          ceilingNote.textContent = note;
+          ceilingNote.hidden = !note;
         }
 
         if (verdict && verdictHead && verdictWhy && flip) {
@@ -421,13 +455,17 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
           verdictHead.textContent =
             `${fmtDuration(ctx.buffer.duration)} · ${filesize(sourceBytes)} · ` +
             (sourceBytes > plan.budget
-              ? `over the ${filesize(plan.budget)} that fits`
-              : 'already small enough');
+              ? t('sendRuntime.overBudget', { budget: filesize(plan.budget) })
+              : t('sendRuntime.smallEnough'));
+          const kindName = t(`sendRuntime.${kind}`);
           const evidence = kindConfident
-            ? `Sounds like ${kind}: ${kindReasons.join(', ')}.`
-            : `Not sure whether this is speech or music, so it is being treated as ${kind}.`;
+            ? t('sendRuntime.soundsLike', {
+                kind: kindName,
+                reasons: kindReasons.map((r) => t(`sendRuntime.reasons.${r}`)).join(', '),
+              })
+            : t('sendRuntime.notSure', { kind: kindName });
           verdictWhy.textContent = evidence;
-          flip.textContent = kind === 'speech' ? "It's music" : "It's speech";
+          flip.textContent = kind === 'speech' ? t('sendRuntime.itsMusic') : t('sendRuntime.itsSpeech');
         }
 
         renderRoutes();
@@ -542,7 +580,7 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
         let points = [0, source.duration];
         let parts = 1;
         if (wanted > 1 || cost(source.duration) > budget) {
-          ctx.progress(0, 'Finding the pauses');
+          ctx.progress(0, t('sendRuntime.findingPauses'));
           ({ points, parts } = verifiedCuts(
             source.duration,
             Math.max(2, wanted),
@@ -556,14 +594,15 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
         let worst = 0;
         for (let i = 0; i < parts; i += 1) {
           const piece = parts === 1 ? source : slice(source, points[i]!, points[i + 1]!);
-          const label = parts === 1 ? 'Encoding' : `Encoding ${i + 1} of ${parts}`;
+          const label =
+            parts === 1 ? t('runtime.encoding') : t('runtime.encodingPart', { i: i + 1, n: parts });
           const blob = await exportAudio(piece, format, {
             bitrate,
             bitDepth,
             signal: ctx.signal,
             onProgress: (ratio) => ctx.progress((i + ratio) / parts, label),
             onEngineLoad: (ratio) =>
-              ctx.progress(ratio, 'Loading the converter (one time, ~10 MB)'),
+              ctx.progress(ratio, t('runtime.loadingConverter')),
           });
           worst = Math.max(worst, blob.size / estimate(piece.duration));
           blobs.push(blob);
@@ -573,7 +612,11 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
           if (attempt > 0) {
             // Deferred, because the note shares a slot with the progress bar,
             // and the runtime clears that once it has delivered these files.
-            const note = `The encoder ran larger than predicted on this audio, so it comes as ${parts} files instead of ${planned === 1 ? 'one' : planned}, each under ${filesize(budget)}.`;
+            const note = t('sendRuntime.ranLarger', {
+              n: parts,
+              planned: planned === 1 ? t('sendRuntime.one') : planned,
+              budget: filesize(budget),
+            });
             setTimeout(() => runtime?.showNote(note, 'info'), 0);
           }
           // One file goes back as a finished blob, which the runtime saves
@@ -596,7 +639,7 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
 
       throw audioError(
         'encode-failed',
-        `This would not come in under ${filesize(budget)} at these settings. Lower the bitrate or pick a smaller format.`
+        { key: 'overBudget', params: { size: filesize(budget) } }
       );
     },
   });
@@ -634,17 +677,17 @@ export function createSendTool(destinationId: string): ToolRuntime | null {
         bitrate: runtime.getBitrate(),
       });
       const decoded = await getAudioContext().decodeAudioData(await blob.arrayBuffer());
-      runtime.showResult(decoded, `${runtime.getBitrate()}k preview`);
+      runtime.showResult(decoded, t('runtime.previewOfBitrate', { kbps: runtime.getBitrate() }));
     } catch {
       runtime.showNote(
-        'That preview could not be decoded back for playback, which does not stop the download from working.',
+        t('sendRuntime.previewFailed'),
         'warn'
       );
     } finally {
       auditioning = false;
       if (button) {
         button.disabled = false;
-        button.textContent = 'Hear it first';
+        button.textContent = t('sendRuntime.hearFirst');
       }
     }
   }
