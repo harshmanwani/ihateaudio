@@ -5,6 +5,7 @@
  * only differences are which weights are needed and what the phases are called.
  */
 import { filesize } from '../format';
+import { t } from '../i18n';
 import { isReady, loadModel, outstandingBytes, type ModelAsset } from './store';
 
 export interface PanelPhases {
@@ -142,7 +143,7 @@ export function createAiPanel(
         onProgress: ({ loaded, verifying }) => {
           loadedPer.set(asset.file, loaded);
           if (verifying) {
-            paint(`Checking ${asset.file}`, null);
+            paint(t('aiPanel.checking', { file: asset.file }), null);
           } else {
             report();
           }
@@ -153,7 +154,7 @@ export function createAiPanel(
     }
 
     if (el?.hint) {
-      el.hint.textContent = 'Stored on this device. Next time it starts instantly.';
+      el.hint.textContent = t('aiPanel.stored');
     }
   };
 
@@ -210,8 +211,7 @@ export function createAiPanel(
       show('loading');
       paint(label, ratio);
       if (el?.hint) {
-        el.hint.textContent =
-          'Running on your machine. Nothing is uploaded, which is also why it takes a moment.';
+        el.hint.textContent = t('aiPanel.running');
       }
     },
 

@@ -20,6 +20,7 @@
  * Yielding every couple of seconds of audio costs nothing measurable and makes all
  * three work.
  */
+import { KeyedError } from '../audio/errors';
 import { resample } from '../audio/dsp';
 import {
   loadRnnoise,
@@ -89,7 +90,7 @@ function module(): Promise<RnnoiseModule> {
     const url = hasSimd() ? rnnoiseSimdWasmUrl : rnnoiseWasmUrl;
     const response = await fetch(url);
     if (!response.ok) {
-      throw new Error(`Could not load the denoiser (HTTP ${response.status}).`);
+      throw new KeyedError('denoiserLoad', { status: response.status });
     }
     return loadRnnoise(await response.arrayBuffer());
   })().catch((error: unknown) => {
@@ -230,10 +231,7 @@ export async function denoise(
    * what this tool used to do.
    */
   if (peakOf(cleaned) < 1e-6 && peakOf(working) >= 1e-6) {
-    throw new Error(
-      'The denoiser produced silence rather than cleaned audio, so nothing was ' +
-        'changed. This is a fault in the tool, not in your file.'
-    );
+    throw new KeyedError('denoiseSilence');
   }
 
   if (sourceRate === RNNOISE_RATE) return cleaned;

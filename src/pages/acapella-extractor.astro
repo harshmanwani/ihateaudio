@@ -1,8 +1,7 @@
 ---
 import ToolPage from '../layouts/ToolPage.astro';
-import ToolShell from '../components/ToolShell.astro';
-import AiSetup from '../components/AiSetup.astro';
-import RunAction from '../components/RunAction.astro';
+import AcapellaExtractor from '../tools/acapella-extractor.astro';
+import { en } from '../tools/acapella-extractor.strings';
 import { getTool } from '../data/tools';
 
 const tool = getTool('acapella-extractor');
@@ -42,35 +41,8 @@ const faq = [
 ];
 ---
 
-<ToolPage slug={tool.slug} steps={steps} faq={faq}>
-  {/* Unlike the other separation pages this one keeps the export bar, because it
-      has no mixer (mounting one hangs the tab — see drafts/README.md) and the bar
-      is therefore the only download. */}
-  <ToolShell tool={tool} action="Download vocals">
-    <div class="controls">
-      <div class="controls__head">
-        <span class="controls__title">Extraction</span>
-        <span class="hint">
-          Same model as the vocal remover, keeping the other half. If you have used
-          that tool, this needs no download.
-        </span>
-      </div>
-
-      <AiSetup
-        bytes={tool.modelBytes ?? 0}
-        what="It is an AI model that has learned to tell a singing voice apart from the instruments behind it, and it runs on your device rather than on a server. It is the same one the vocal remover uses."
-        speed="Extracting takes about as long as the song itself, so a four minute track takes roughly four minutes."
-      />
-
-      <RunAction
-        icon="microphone-stage"
-        label="Extract the vocals"
-        busy="Extracting"
-        hint="Nothing is downloaded until you have heard the result."
-        done="Extracted. The vocal has its own player below — listen, then download."
-      />
-    </div>
-  </ToolShell>
+<ToolPage slug={tool.slug} steps={steps} faq={faq} toolStrings={en}>
+  <AcapellaExtractor strings={en} />
 
   <Fragment slot="about">
     <h2>Why an isolated vocal is harder than an instrumental</h2>
@@ -114,86 +86,3 @@ const faq = [
     </p>
   </Fragment>
 </ToolPage>
-
-<script>
-  import { createTool } from '../lib/tool';
-  import type { ToolRuntime } from '../lib/tool';
-  import { createAiPanel } from '../lib/ai/panel';
-  import { separate } from '../lib/ai/separate';
-  import { INST_HQ3 } from '../lib/ai/models';
-  import { duration as fmtDuration } from '../lib/format';
-
-  const panels = new WeakMap<ToolRuntime, ReturnType<typeof createAiPanel>>();
-
-  const tool = createTool({
-    suffix: 'vocals',
-    defaultFormat: 'wav',
-
-    onReady(ctx, runtime) {
-      panels.set(
-        runtime,
-        createAiPanel(
-          runtime.root.querySelector<HTMLElement>('[data-ai-setup]'),
-          [INST_HQ3],
-          { download: 'Setting up AI audio studio', start: 'Starting the engine', work: 'Extracting' }
-        )
-      );
-
-      if (ctx.buffer.duration > 480) {
-        runtime.showNote(
-          `This is ${fmtDuration(ctx.buffer.duration)} long, so extraction will take a ` +
-            'while and needs a lot of memory. Trimming to the part you need first is ' +
-            'usually the better move.',
-          'warn'
-        );
-      }
-    },
-
-    async process(ctx) {
-      const runtime = tool;
-      if (!runtime) throw new Error('tool not ready');
-      const panel = panels.get(runtime);
-
-      await panel?.ensure(ctx.signal);
-
-      // The model predicts the instrumental, so the vocal is the complement. That
-      // is the only difference between this tool and the vocal remover.
-      const result = await separate(
-        ctx.buffer,
-        INST_HQ3,
-        { primary: true, complement: true },
-        {
-          signal: ctx.signal,
-          onStage: (stage) => {
-            if (stage.phase === 'separating') {
-              panel?.setPhase('Extracting the vocal', stage.ratio);
-              ctx.progress(stage.ratio ?? 0, 'Extracting the vocal');
-            } else if (stage.phase === 'downloading') {
-              ctx.progress(stage.ratio ?? 0, 'Downloading the AI model (one time)');
-            } else if (stage.phase === 'starting') {
-              panel?.setPhase('Starting the engine', null);
-              ctx.progress(0, 'Starting the engine');
-            } else if (stage.phase === 'finishing') {
-              panel?.setPhase('Writing the audio', null);
-              ctx.progress(1, 'Writing the audio');
-            }
-          },
-        }
-      );
-
-      panel?.finish();
-      if (!result.complement || !result.primary) {
-        throw new Error('extraction produced nothing');
-      }
-
-      // The full mixer is deliberately absent here for now. Mounting it on this
-      // page hangs the tab — reproducibly, locally and in production, while the
-      // structurally identical vocal remover is fine — and a frozen page is far
-      // worse than a missing convenience. See drafts/README.md for what has been
-      // eliminated so far. The result strip is the audition instead: the vocal
-      // gets its own player under the controls, alongside the original above.
-      runtime.showResult(result.complement, 'Vocal');
-      return result.complement;
-    },
-  });
-</script>

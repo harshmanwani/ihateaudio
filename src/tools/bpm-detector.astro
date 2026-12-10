@@ -1,0 +1,235 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './bpm-detector.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('bpm-detector');
+
+const readings = [
+  { id: 'half', name: strings.halfName, when: strings.halfWhen },
+  { id: 'main', name: strings.mainName, when: strings.mainWhen },
+  { id: 'double', name: strings.doubleName, when: strings.doubleWhen },
+];
+---
+
+<ToolShell tool={tool} selection exportBar={false}>
+  <div
+    class="card"
+    style="display:flex; flex-direction:column; align-items:center; gap:var(--s2); text-align:center"
+  >
+    <span class="hint">{strings.tempo}</span>
+    <div
+      class="tnum"
+      data-bpm
+      style="font-size:var(--t-display); font-weight:700; line-height:1; letter-spacing:-0.03em"
+      aria-live="polite"
+    >·</div>
+    <span class="hint">{strings.bpmUnit}</span>
+    <span class="chip" data-confidence>{strings.measuring}</span>
+    <p class="hint" data-confidence-text style="max-width:56ch"></p>
+  </div>
+
+  <div class="tablewrap">
+    <table class="datatable">
+      <thead>
+        <tr>
+          <th scope="col">{strings.reading}</th>
+          <th scope="col">BPM</th>
+          <th scope="col" style="white-space:normal; min-width:24rem">
+            {strings.whenToCount}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          readings.map((row) => (
+            <tr>
+              <th scope="row" style="font-weight:600">
+                {row.name}
+              </th>
+              <td class="tnum" data-reading={row.id}>·</td>
+              <td style="white-space:normal">{row.when}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.whereTitle}</span>
+      <span class="hint">{strings.whereHint}</span>
+    </div>
+
+    <div class="field controls__full">
+      <label class="switch">
+        <input type="checkbox" data-control="selected" />
+        <span>{strings.selectionOnly}</span>
+      </label>
+      <span class="hint">{strings.selectionOnlyHint}</span>
+    </div>
+  </div>
+</ToolShell>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { toolText } from '../lib/i18n';
+  import { detectTempo } from '../lib/audio/analysis';
+  import { slice } from '../lib/audio/dsp';
+
+  interface Verdict {
+    label: string;
+    brand: boolean;
+    text: string;
+  }
+
+  function verdictFor(bpm: number, confidence: number): Verdict {
+    if (bpm === 0) {
+      return {
+        label: toolText('noneLabel'),
+        brand: false,
+        text: toolText('noneText'),
+      };
+    }
+    if (confidence >= 0.55) {
+      return {
+        label: toolText('highLabel'),
+        brand: true,
+        text: toolText('highText'),
+      };
+    }
+    if (confidence >= 0.3) {
+      return {
+        label: toolText('fairLabel'),
+        brand: false,
+        text: toolText('fairText'),
+      };
+    }
+    return {
+      label: toolText('unclearLabel'),
+      brand: false,
+      text: toolText('unclearText'),
+    };
+  }
+
+  createTool({
+    suffix: toolText('suffix'),
+    selection: true,
+    stage: true,
+
+    agent: {
+      name: 'set_analysis_range',
+      description:
+        'Choose where the tempo is measured: the whole file, or only the current selection on the waveform. Move the selection with set_selection first; it must be longer than 2 seconds to count. The BPM figure, the confidence line and the beat grid re-measure at once; nothing is saved.',
+      params: [
+        {
+          key: 'selectionOnly',
+          control: 'selected',
+          description:
+            'true measures only the selected section, which helps when an intro, an outro or a breakdown drags the result off; false measures the whole file.',
+          type: 'boolean',
+        },
+      ],
+    },
+
+    onReady(ctx, runtime) {
+      const root = runtime.root;
+      const bpmOut = root.querySelector<HTMLElement>('[data-bpm]');
+      const chip = root.querySelector<HTMLElement>('[data-confidence]');
+      const chipText = root.querySelector<HTMLElement>('[data-confidence-text]');
+      const useSelection = root.querySelector<HTMLInputElement>('[data-control="selected"]');
+
+      const readingCell = (id: string): HTMLElement | null =>
+        root.querySelector<HTMLElement>(`[data-reading="${id}"]`);
+
+      const setReadings = (bpm: number): void => {
+        const show = (id: string, value: number): void => {
+          const cell = readingCell(id);
+          if (cell) cell.textContent = value > 0 ? value.toFixed(1) : ', ';
+        };
+        show('half', bpm / 2);
+        show('main', bpm);
+        show('double', bpm * 2);
+      };
+
+      const measure = (): void => {
+        if (bpmOut) bpmOut.textContent = '···';
+        if (chip) {
+          chip.textContent = toolText('measuring');
+          chip.className = 'chip';
+        }
+        if (chipText) chipText.textContent = '';
+
+        // detectTempo is synchronous and scans every sample, so let the
+        // "Measuring" state paint before the main thread is tied up.
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const selection = runtime.getSelection();
+            const source =
+              useSelection?.checked && selection.end - selection.start > 2
+                ? slice(ctx.buffer, selection.start, selection.end)
+                : ctx.buffer;
+
+            const { bpm, confidence, beatPeriod, beatOffset } = detectTempo(source);
+            const verdict = verdictFor(bpm, confidence);
+
+            /**
+             * The grid over the waveform, which is the check on the number.
+             *
+             * A tempo reading is a claim, and until now the only way to test it
+             * was to tap along. Drawn on the audio it either lands on the
+             * transients or it visibly does not — and a grid that drifts out of
+             * step across the file is the unmistakable signature of a detection
+             * that locked onto the wrong period. Offset by the selection start
+             * when measuring a selection, since the phase was found relative to
+             * that slice rather than to the file.
+             */
+            const measuredFrom =
+              useSelection?.checked && selection.end - selection.start > 2
+                ? selection.start
+                : 0;
+            runtime.setGrid(
+              bpm > 0 && confidence > 0.15
+                ? { period: beatPeriod, offset: measuredFrom + beatOffset, accent: 4 }
+                : null
+            );
+
+            if (bpmOut) bpmOut.textContent = bpm > 0 ? bpm.toFixed(1) : ', ';
+            if (chip) {
+              chip.textContent = verdict.label;
+              chip.className = verdict.brand ? 'chip chip--brand' : 'chip';
+            }
+            if (chipText) chipText.textContent = verdict.text;
+            setReadings(bpm);
+          });
+        });
+      };
+
+      // Dragging a handle fires continuously; only measure once it settles.
+      let pending = 0;
+      const scheduleMeasure = (): void => {
+        window.clearTimeout(pending);
+        pending = window.setTimeout(measure, 250);
+      };
+
+      useSelection?.addEventListener('change', measure);
+      root.addEventListener('selectionchange', () => {
+        if (useSelection?.checked) scheduleMeasure();
+      });
+
+      measure();
+    },
+
+    // This page has no export button, so process is never reached. The runtime
+    // requires one, and handing back the source is the honest no-op.
+    process(ctx) {
+      return ctx.buffer;
+    },
+  });
+</script>

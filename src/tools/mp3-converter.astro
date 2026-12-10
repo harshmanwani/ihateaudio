@@ -1,0 +1,86 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import ConversionPanel from '../components/ConversionPanel.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './mp3-converter.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('mp3-converter');
+
+const rates = [
+  { rate: '64 kbps', size: '0.46 MB' },
+  { rate: '96 kbps', size: '0.69 MB' },
+  { rate: '128 kbps', size: '0.92 MB' },
+  { rate: '160 kbps', size: '1.1 MB' },
+  { rate: '192 kbps', size: '1.4 MB' },
+  { rate: '256 kbps', size: '1.8 MB' },
+  { rate: '320 kbps', size: '2.3 MB' },
+];
+const bitrates = rates.map((row, i) => ({ ...row, use: strings.bitrateUses[i] ?? '' }));
+---
+
+<ToolShell tool={tool} action={strings.action}>
+  <ConversionPanel
+    hint={strings.panelHint}
+  />
+
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.title}</span>
+      <span class="hint">{strings.titleHint}</span>
+    </div>
+
+    <div class="controls__full">
+      <div class="tablewrap">
+        <table class="datatable">
+          <thead>
+            <tr>
+              <th scope="col">{strings.colBitrate}</th>
+              <th scope="col">{strings.colPerMinute}</th>
+              <th scope="col">{strings.colUse}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              bitrates.map((row) => (
+                <tr>
+                  <td class="tnum">{row.rate}</td>
+                  <td class="tnum">{row.size}</td>
+                  <td>{row.use}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="controls__full">
+      <p class="hint">{strings.cbrNote}</p>
+    </div>
+  </div>
+</ToolShell>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { toolText } from '../lib/i18n';
+  import { wireConversionPanel } from '../lib/conversion';
+
+  createTool({
+    suffix: toolText('suffix'),
+    onReady(_ctx, runtime) {
+      wireConversionPanel(runtime);
+    },
+    formats: ['mp3'],
+    defaultFormat: 'mp3',
+
+    // The encoding itself is the conversion; the samples pass through untouched.
+    process(ctx) {
+      return ctx.buffer;
+    },
+  });
+</script>

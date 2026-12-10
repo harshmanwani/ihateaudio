@@ -7,6 +7,8 @@
  * shifts by 9%, which does not fail — it just separates noticeably worse, for a
  * reason nothing in the output points at.
  */
+import { KeyedError } from '../audio/errors';
+import { separationError } from './worker-errors';
 import { createBuffer, resample, setChannels } from '../audio/dsp';
 import { MDX_RATE, type MdxModel, type Stem } from './models';
 import type { SeparateRequest, SeparateResponse } from './separate.worker';
@@ -137,14 +139,7 @@ export async function separate(
           finish();
           worker.terminate();
           reject(
-            new Error(
-              started
-                ? 'Separation stopped responding partway through. On a long track this is ' +
-                  'almost always the browser running out of memory. Try a shorter section, ' +
-                  'or close other tabs and start again.'
-                : 'The AI engine did not start. This is usually memory pressure or an ' +
-                  'extension blocking WebAssembly. Close other tabs and try again.'
-            )
+            new KeyedError(started ? 'separationStalled' : 'engineNoStart')
           );
         }, ms);
       };
@@ -173,7 +168,7 @@ export async function separate(
           onStage?.({ phase: 'separating', ratio: 0 });
         } else if (message.type === 'error') {
           finish();
-          reject(new Error(message.message));
+          reject(separationError(message.message));
         } else if (message.type === 'done') {
           finish();
           resolve({ primary: message.primary, complement: message.complement });
@@ -182,7 +177,7 @@ export async function separate(
 
       worker.addEventListener('error', (event) => {
         finish();
-        reject(new Error(event.message || 'The AI engine failed to start.'));
+        reject(event.message ? separationError(event.message) : new KeyedError('engineFailed'));
       });
 
       // A structured-clone failure on the way back would otherwise be silent, and
@@ -190,7 +185,7 @@ export async function separate(
       worker.addEventListener('messageerror', () => {
         finish();
         worker.terminate();
-        reject(new Error('The separated audio could not be handed back from the worker.'));
+        reject(new KeyedError('handBackFailed'));
       });
 
       const request: SeparateRequest = { model, weights, channels, want };

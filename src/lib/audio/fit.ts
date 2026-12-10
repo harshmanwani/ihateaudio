@@ -170,6 +170,8 @@ export interface Route {
   title: string;
   /** Right-hand column. Says *why* this is the pick, not what size it is. */
   reason: string;
+  /** The same reason as a key into the strings table, so a page can translate it. */
+  reasonKey?: ReasonKey;
   format: string;
   bitrate: number;
   mono: boolean;
@@ -444,6 +446,16 @@ function pick(routes: Route[]): number {
  * managed one, and claiming it otherwise would be the kind of small lie that
  * makes the whole verdict untrustworthy.
  */
+export type ReasonKey =
+  | 'rough'
+  | 'onlyWay'
+  | 'instantOne'
+  | 'smaller'
+  | 'better'
+  | 'instantParts'
+  | 'betterParts'
+  | 'noneFit';
+
 function explain(routes: Route[], recommended: number): void {
   const processed = routes.filter((r) => r.kind === 'single' || r.kind === 'parts');
   const singles = processed.filter((r) => r.parts === 1 && r.quality !== 'rough');
@@ -461,18 +473,23 @@ function explain(routes: Route[], recommended: number): void {
 
     if (route.quality === 'rough') {
       route.reason = 'Fits, but this low it will sound rough.';
+      route.reasonKey = 'rough';
       continue;
     }
 
     if (route.parts === 1) {
       if (!route.instant && !instantSingleExists) {
         route.reason = 'The only way this fits in one file.';
+        route.reasonKey = 'onlyWay';
       } else if (route.instant) {
         route.reason = 'Fits in one file, nothing to download.';
+        route.reasonKey = 'instantOne';
       } else if (instantSingle && route.totalBytes < instantSingle.totalBytes * 0.9) {
         route.reason = 'Smaller, but downloads a converter first.';
+        route.reasonKey = 'smaller';
       } else {
         route.reason = 'Sounds better at the same size, after a one-time download.';
+        route.reasonKey = 'better';
       }
       continue;
     }
@@ -480,11 +497,13 @@ function explain(routes: Route[], recommended: number): void {
     route.reason = route.instant
       ? `Nothing to download, but arrives as ${route.parts} files.`
       : `Sounds better, but arrives as ${route.parts} files.`;
+    route.reasonKey = route.instant ? 'instantParts' : 'betterParts';
   }
 
   const winner = routes[recommended];
   if (winner && winner.kind === 'parts') {
     winner.reason = `Nothing fits in one file. ${winner.parts} parts, cut at pauses.`;
+    winner.reasonKey = 'noneFit';
   }
 }
 

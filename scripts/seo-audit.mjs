@@ -39,6 +39,9 @@ const pick = (html, re) => {
 };
 const all = (html, re) => [...html.matchAll(re)].map((m) => m[1]);
 
+/** A translated page's folder: /es, /pt-br, /de, /fr. */
+const LOCALE_HOME = /^\/(es|pt-br|de|fr)(?:\/|$)/;
+
 const titles = new Map();
 const descriptions = new Map();
 const h1s = new Map();
@@ -81,8 +84,11 @@ for (const file of pages) {
   if (heads.length > 1) add('error', page, `${heads.length} <h1> elements`);
   const h1 = (heads[0] ?? '').replace(/<[^>]*>/g, '').trim();
   if (h1) {
-    if (h1s.has(h1)) add('warn', page, `duplicate h1, also on ${h1s.get(h1)}`);
-    else h1s.set(h1, page);
+    // Per language: "Nightcore" or "Bass Booster" is the native term in
+    // several languages, and those pages are tied together by hreflang.
+    const key = `${LOCALE_HOME.exec(page)?.[1] ?? 'en'}:${h1}`;
+    if (h1s.has(key)) add('warn', page, `duplicate h1, also on ${h1s.get(key)}`);
+    else h1s.set(key, page);
   }
 
   // --- canonical ---
@@ -90,6 +96,28 @@ for (const file of pages) {
   if (!canonical) add('error', page, 'no canonical');
   else if (!canonical.startsWith('https://')) {
     add('error', page, 'canonical is not absolute');
+  }
+
+  // --- hreflang ---
+  // Every alternate must be a page that was built, and must list this page
+  // back: a one-way alternate is ignored by search engines.
+  const alternates = [
+    ...html.matchAll(/<link rel="alternate" hreflang="([^"]*)" href="([^"]*)"/g),
+  ].map((m) => ({ lang: m[1], href: m[2] }));
+  for (const alt of alternates) {
+    const path = alt.href.replace(/^https:\/\/[^/]+/, '') || '/';
+    const built =
+      path === '/'
+        ? existsSync(join(dist, 'index.html'))
+        : existsSync(join(dist, path, 'index.html')) || existsSync(join(dist, `${path}.html`));
+    if (!built) add('error', page, `hreflang ${alt.lang} points at ${path}, which was not built`);
+  }
+  if (alternates.length > 0 && canonical) {
+    const self = alternates.some((alt) => alt.href === canonical);
+    if (!self) add('error', page, 'hreflang set does not include the page itself');
+    if (!alternates.some((alt) => alt.lang === 'x-default')) {
+      add('error', page, 'hreflang set has no x-default');
+    }
   }
 
   // --- social ---
@@ -117,7 +145,9 @@ for (const file of pages) {
       add('error', page, 'JSON-LD does not parse');
     }
   }
-  if (!types.includes('BreadcrumbList') && page !== '/') {
+  // A home page, English or translated, is the top of its own trail.
+  const isHome = page === '/' || /^\/(es|pt-br|de|fr)$/.test(page);
+  if (!types.includes('BreadcrumbList') && !isHome) {
     add('warn', page, 'no BreadcrumbList');
   }
 

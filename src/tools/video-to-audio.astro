@@ -1,0 +1,67 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import ConversionPanel from '../components/ConversionPanel.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './video-to-audio.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('video-to-audio');
+---
+
+<ToolShell
+  tool={tool}
+  video
+  action={strings.action}
+  dropTitle={strings.dropTitle}
+  dropHint={strings.dropHint}
+>
+  <ConversionPanel
+    hint={strings.panelHint}
+  />
+
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.title}</span>
+      <span class="hint">{strings.titleHint}</span>
+    </div>
+
+    <div class="controls__full">
+      <div class="note note--info">
+        <div class="note__body">
+          <div class="note__title">{strings.noteTitle}</div>
+          <div>{strings.noteText}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls__full">
+      <p class="hint">{strings.pickNote}</p>
+    </div>
+  </div>
+</ToolShell>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { toolText } from '../lib/i18n';
+  import { wireConversionPanel } from '../lib/conversion';
+
+  createTool({
+    suffix: toolText('suffix'),
+    onReady(_ctx, runtime) {
+      wireConversionPanel(runtime);
+    },
+    video: true,
+    defaultFormat: 'mp3',
+    formats: ['mp3', 'wav', 'm4a', 'ogg', 'opus', 'flac'],
+
+    // Browsers decode the audio track of MP4, MOV and WEBM natively, so the
+    // shared decode path already produced the soundtrack — nothing to do here.
+    process(ctx) {
+      return ctx.buffer;
+    },
+  });
+</script>

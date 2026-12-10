@@ -1,0 +1,56 @@
+import type { Widen } from '../i18n/ui/en';
+
+/** The speed changer's own labels. A translation must give every key. */
+export const en = {
+  /** Added to the download's file name. Lowercase ASCII and hyphens only. */
+  suffix: 'speed',
+  speed: 'Speed',
+  speedHint: '1x is the original. Below 1 is slower, above 1 is faster.',
+  playbackSpeed: 'Playback speed',
+  playbackSpeedNum: 'Playback speed multiplier',
+  presets: 'Presets',
+  presetHalf: 'Half speed',
+  presetThreeQuarter: 'Three quarter speed',
+  presetOriginal: 'Original speed',
+  presetOneQuarter: 'One and a quarter times speed',
+  presetOneHalf: 'One and a half times speed',
+  presetDouble: 'Double speed',
+  pitch: 'Pitch',
+  keepPitch: 'Keep original pitch',
+  pitchOff: 'Off: the pitch rises and falls with the speed, like a record.',
+  pitchOn: 'On: the pitch is held. Rendered on download, not previewed.',
+  newLength: 'New length',
+  lengthEmpty: 'Load a file to see the new running time.',
+  lengthUnchanged: 'Unchanged, {time}.',
+  lengthWas: 'Was {time}.',
+  /** Interval names from unison (0 semitones) to octave (12). */
+  intervals: [
+    'unison',
+    'minor second',
+    'major second',
+    'minor third',
+    'major third',
+    'perfect fourth',
+    'tritone',
+    'perfect fifth',
+    'minor sixth',
+    'major sixth',
+    'minor seventh',
+    'major seventh',
+    'octave',
+  ],
+  noChange: 'no change',
+  intervalUp: '{interval} up',
+  intervalDown: '{interval} down',
+  octavesUp: '{n} octaves up',
+  octavesDown: '{n} octaves down',
+  semitones: '{n} semitones',
+  mapNow: 'Now',
+  mapAfter: 'After',
+  mapSame: 'same',
+  mapOctave: '{n} oct',
+  mapHeld: 'held',
+  mapWouldHaveBeen: 'would have been {pitch}',
+} as const;
+
+export type Ui = Widen<typeof en>;

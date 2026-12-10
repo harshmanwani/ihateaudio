@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { TOOLS, CATEGORIES } from '../data/tools';
 import { SITE } from '../consts';
+import { alternatesFor } from '../i18n/routes';
 
 export const prerender = true;
 
@@ -39,6 +40,12 @@ export const GET: APIRoute = () => {
       inputFormats: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'webm'],
       price: 0,
       currency: 'USD',
+      // The same tool in other languages, where it has a page. Copy stays English here.
+      localizedUrls: Object.fromEntries(
+        alternatesFor(tool.slug)
+          .filter((alt) => alt.locale !== 'en')
+          .map((alt) => [alt.locale, alt.href])
+      ),
     })),
   };
 

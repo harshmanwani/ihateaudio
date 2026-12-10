@@ -12,6 +12,14 @@
  * renders.
  */
 import { DESTINATIONS } from '../lib/audio/fit';
+import { localeOf } from '../i18n/locales';
+import { strings } from '../i18n/ui';
+
+const table = strings(localeOf(Astro.url.pathname));
+const s = table.send;
+// The destination facts live in fit.ts in English; the words shown come from
+// the page's language table, keyed by the same ids.
+const words = table.sendRuntime;
 
 interface Props {
   /** Key into DESTINATIONS. */
@@ -25,20 +33,22 @@ if (!dest) throw new Error(`SendPanel: no destination "${destination}"`);
 
 <div class="controls" data-send data-destination={destination}>
   <div class="controls__head">
-    <span class="controls__title">Getting it under the limit</span>
+    <span class="controls__title">{s.title}</span>
     {/* Stated as a fact about the destination, so it stays true after a file lands. */}
-    <span class="hint" data-send-hint>{dest.hint}</span>
+    <span class="hint" data-send-hint>{words.destinations[destination as keyof typeof words.destinations]?.hint ?? dest.hint}</span>
   </div>
 
   {
     dest.ceilings.length > 1 && (
       <div class="field">
         <label class="label" for="ceiling">
-          Your actual limit
+          {s.yourLimit}
         </label>
         <select class="select" id="ceiling" data-control="ceiling">
           {dest.ceilings.map((ceiling) => (
-            <option value={ceiling.id}>{ceiling.label}</option>
+            <option value={ceiling.id}>
+              {words.ceilings[ceiling.id as keyof typeof words.ceilings]?.label ?? ceiling.label}
+            </option>
           ))}
         </select>
         <p class="hint" data-ceiling-note />
@@ -67,20 +77,20 @@ if (!dest) throw new Error(`SendPanel: no destination "${destination}"`);
   */}
   <div class="fitbar controls__full" data-fit-panel>
     <canvas class="fitbar__canvas" data-fit-plot aria-hidden="true"></canvas>
-    <p class="fitbar__caption" data-fit-caption>Waiting for a file.</p>
+    <p class="fitbar__caption" data-fit-caption>{s.waiting}</p>
   </div>
 
   <div class="field controls__full">
-    <span class="label" id="route-label">How to send it</span>
+    <span class="label" id="route-label">{s.howToSend}</span>
     <div class="routes" data-routes role="radiogroup" aria-labelledby="route-label"></div>
   </div>
 
   <div class="auditbar">
     <button type="button" class="btn btn--quiet btn--sm" data-audition disabled>
-      Hear it first
+      {s.hearFirst}
     </button>
     <span class="hint" data-audition-note>
-      Encodes fifteen seconds at these exact settings, so you can check before committing.
+      {s.hearFirstNote}
     </span>
   </div>
 </div>

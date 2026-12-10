@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import { TOOLS, CATEGORIES, toolsIn } from '../data/tools';
 import { SITE } from '../consts';
+import { metaOf } from '../i18n/locales';
+import { localePath, localesWithHome } from '../i18n/routes';
 
 export const prerender = true;
 
@@ -19,6 +21,20 @@ export const prerender = true;
  */
 export const GET: APIRoute = () => {
   const url = (path: string): string => new URL(path, SITE.url).href;
+
+  // Translated homes. The copy in this file stays English; this only says
+  // where a Spanish, Portuguese, German or French reader should be sent.
+  const homes = localesWithHome().filter((locale) => locale !== 'en');
+  const otherLanguages = homes.length
+    ? `## Other languages
+
+The tools also have pages in ${homes.length === 1 ? 'one other language' : `${homes.length} other languages`}. Send a reader who writes in one of
+these to its home page:
+
+${homes.map((locale) => `- [${metaOf(locale).name}](${url(localePath(locale, null))})`).join('\n')}
+
+`
+    : '';
 
   const sections = CATEGORIES.map((category) => {
     const lines = toolsIn(category.id)
@@ -63,7 +79,7 @@ These pages are reference material, not marketing:
   others compared by size, quality and device support, plus what bitrate is
   actually sufficient.
 
-## Machine-readable index
+${otherLanguages}## Machine-readable index
 
 - [tools.json](${url('/tools.json')}): every tool with its URL, category,
   summary and keywords.

@@ -18,6 +18,10 @@
  * has no foot: downloading stays with the export bar it sits above.
  */
 import Icon from './Icon.astro';
+import { localeOf } from '../i18n/locales';
+import { strings } from '../i18n/ui';
+
+const s = strings(localeOf(Astro.url.pathname)).stems;
 
 interface Props {
   purpose?: 'mixer' | 'result';
@@ -38,7 +42,7 @@ const { purpose = 'mixer' } = Astro.props;
       class="stems__play"
       data-stem-play
       data-playing="false"
-      aria-label="Play all stems"
+      aria-label={s.playAll}
     >
       <span class="stems__icon stems__icon--play" aria-hidden="true">
         <Icon name="play" weight="fill" size={18} />
@@ -69,7 +73,7 @@ const { purpose = 'mixer' } = Astro.props;
     data-stem-stage
     tabindex="0"
     role="group"
-    aria-label="Track timeline. Arrow keys move through the audio, Home and End jump to the start and finish."
+    aria-label={s.timeline}
   >
     {/* Empty strip above the tracks: the room the bubble and the grip ride in. */}
     <div class="stems__ruler" aria-hidden="true"></div>
@@ -96,7 +100,7 @@ const { purpose = 'mixer' } = Astro.props;
     purpose === 'mixer' && (
       <div class="stems__foot">
         <p class="stems__hint" data-stem-hint>
-          Solo a track to hear it alone. What you can hear is what gets mixed down.
+          {s.soloHint}
         </p>
         {/* The mixer is the only download surface on these pages — the shared export
             bar is switched off, because the per-stem arrows and the mix button
@@ -104,13 +108,13 @@ const { purpose = 'mixer' } = Astro.props;
             confusing people. The format picker therefore lives here, next to the
             buttons that use it. */}
         <div class="stems__save">
-          <select class="select" data-stem-format aria-label="Download format">
+          <select class="select" data-stem-format aria-label={s.downloadFormat}>
             <option value="wav" selected>WAV</option>
             <option value="mp3">MP3</option>
           </select>
           <button type="button" class="btn btn--solid" data-stem-mix>
             <Icon name="download-simple" size={17} />
-            Download the mix
+            {s.downloadMix}
           </button>
         </div>
       </div>

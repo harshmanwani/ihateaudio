@@ -1,0 +1,105 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import ConversionPanel from '../components/ConversionPanel.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './audio-converter.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('audio-converter');
+---
+
+<ToolShell tool={tool} action={strings.action}>
+  <ConversionPanel
+    hint={strings.panelHint}
+  />
+
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.output}</span>
+      <span class="hint">{strings.outputHint}</span>
+    </div>
+
+    <div class="controls__full">
+      <div class="note note--info" data-tier-note hidden>
+        <div class="note__body">
+          <div class="note__title" data-tier-title></div>
+          <div data-tier-text></div>
+        </div>
+      </div>
+
+      <div class="note note--info" data-instant-note hidden>
+        <div class="note__body">
+          <div class="note__title" data-instant-title></div>
+          <div data-instant-text></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</ToolShell>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { toolText } from '../lib/i18n';
+  import { wireConversionPanel } from '../lib/conversion';
+  import { formatById, isInstant } from '../lib/audio/export';
+
+  const tool = createTool({
+    suffix: toolText('suffix'),
+    onReady(_ctx, runtime) {
+      wireConversionPanel(runtime);
+    },
+    defaultFormat: 'mp3',
+
+    // The export bar performs the conversion; there is nothing to change about
+    // the audio itself, so the source buffer passes straight through.
+    process(ctx) {
+      return ctx.buffer;
+    },
+  });
+
+  if (tool) {
+    const root = tool.root;
+    const select = root.querySelector<HTMLSelectElement>('[data-format]');
+
+    const tierNote = root.querySelector<HTMLElement>('[data-tier-note]');
+    const tierTitle = root.querySelector<HTMLElement>('[data-tier-title]');
+    const tierText = root.querySelector<HTMLElement>('[data-tier-text]');
+
+    const instantNote = root.querySelector<HTMLElement>('[data-instant-note]');
+    const instantTitle = root.querySelector<HTMLElement>('[data-instant-title]');
+    const instantText = root.querySelector<HTMLElement>('[data-instant-text]');
+
+    const sync = (): void => {
+      if (!select) return;
+
+      let label: string;
+      let instant: boolean;
+      try {
+        label = formatById(select.value).label;
+        instant = isInstant(select.value);
+      } catch {
+        return;
+      }
+
+      if (tierNote && tierTitle && tierText) {
+        tierNote.hidden = instant;
+        tierTitle.textContent = toolText('tierTitle', { label });
+        tierText.textContent = toolText('tierText');
+      }
+
+      if (instantNote && instantTitle && instantText) {
+        instantNote.hidden = !instant;
+        instantTitle.textContent = toolText('instantTitle', { label });
+        instantText.textContent =
+          select.value === 'wav' ? toolText('instantWav') : toolText('instantMp3');
+      }
+    };
+
+    select?.addEventListener('change', sync);
+    sync();
+  }
+</script>

@@ -25,6 +25,8 @@
  */
 
 /** Bump when any object under the prefix changes. The path is cached forever. */
+import type { Locale } from '../../i18n/locales';
+
 export const MODELS_VERSION = 'v1';
 
 export type Stem = 'vocals' | 'instrumental' | 'drums' | 'bass' | 'other';
@@ -182,7 +184,49 @@ export const WHISPER = {
   rate: 16000,
   /** Whisper reasons over 30-second windows, padded if the audio is shorter. */
   windowSeconds: 30,
+  /** The quantized pair plus metadata, as the download bar counts it. */
+  bytes: 40_843_851,
 };
+
+/**
+ * The multilingual `tiny`, for the translated pages. Same size class as
+ * `tiny.en`, and the only small Whisper that can hear Spanish, Portuguese,
+ * German or French. English pages keep `tiny.en`, which is more accurate on
+ * English for the same bytes.
+ */
+export const WHISPER_MULTI = {
+  kind: 'whisper' as const,
+  id: 'whisper-tiny',
+  dir: 'whisper-tiny',
+  rate: 16000,
+  windowSeconds: 30,
+  bytes: 40_852_675,
+};
+
+export type WhisperModel = typeof WHISPER | typeof WHISPER_MULTI;
+
+/** The model a page loads: English pages keep the English-only one. */
+export function whisperFor(locale: Locale): WhisperModel {
+  return locale === 'en' ? WHISPER : WHISPER_MULTI;
+}
+
+const WHISPER_LANGUAGE: Record<Locale, string> = {
+  en: 'english',
+  es: 'spanish',
+  'pt-BR': 'portuguese',
+  de: 'german',
+  fr: 'french',
+};
+
+/**
+ * The `language` option for the multilingual model, or undefined to let it
+ * detect. The English-only model takes no language, so English pages never
+ * pass one.
+ */
+export function languageFor(pageLocale: Locale, choice: 'auto' | Locale): string | undefined {
+  if (pageLocale === 'en' || choice === 'auto') return undefined;
+  return WHISPER_LANGUAGE[choice];
+}
 
 /** Total bytes a tool needs before it can run, for the setup panel. */
 export function downloadSize(models: { bytes: number }[]): number {

@@ -8,6 +8,8 @@
  */
 import { textResult } from './agent';
 import type { SiteTool } from './webmcp';
+import { lookup } from './i18n';
+import type { Locale } from '../i18n/locales';
 
 export interface CatalogTool {
   slug: string;
@@ -17,6 +19,25 @@ export interface CatalogTool {
   summary: string;
   keywords: string[];
   action?: { name: string; description: string; params: string[] };
+  /** The same tool on translated pages, keyed by locale code. */
+  localizedUrls?: Partial<Record<string, string>>;
+}
+
+/**
+ * Where a hand-off should land: the target tool in the page's own language
+ * when it has a page there, otherwise its English page.
+ */
+export function pageUrlOf(tool: CatalogTool, locale: Locale): string {
+  return (locale !== 'en' && tool.localizedUrls?.[locale]) || tool.url;
+}
+
+/** The current page's language, read from its strings island. */
+export function pageLocale(): Locale {
+  try {
+    return lookup().locale;
+  } catch {
+    return 'en';
+  }
 }
 
 export interface Catalog {
@@ -107,9 +128,10 @@ export function siteTools(): SiteTool[] {
         if (!target) {
           return textResult({ error: `"${slug}" is not a tool on this site. Call list_tools for the slugs.` });
         }
-        navigateSoon(target.url);
+        const url = pageUrlOf(target, pageLocale());
+        navigateSoon(url);
         return textResult({
-          opening: target.url,
+          opening: url,
           tool: target.name,
           action: target.action?.name ?? null,
           note: 'The page is opening. Its tools register on arrival; call inspect_audio there.',

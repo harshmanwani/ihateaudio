@@ -165,6 +165,29 @@ for f in encoder_model_quantized.onnx decoder_model_merged_quantized.onnx; do
 done
 ```
 
+The translated pages (`/es/`, `/pt-br/`, `/de/`, `/fr/`) transcribe with the
+multilingual `Xenova/whisper-tiny` instead, because `tiny.en` hears only
+English. Same file list, same size class (the two quantized graphs are
+40,852,675 bytes), in its own folder:
+
+```bash
+M=https://huggingface.co/Xenova/whisper-tiny/resolve/main
+mkdir -p "$V/whisper-tiny/onnx"
+for f in config.json generation_config.json preprocessor_config.json \
+         tokenizer.json tokenizer_config.json special_tokens_map.json \
+         added_tokens.json vocab.json merges.txt normalizer.json \
+         quantize_config.json; do
+  curl -Lo "$V/whisper-tiny/$f" "$M/$f"
+done
+for f in encoder_model_quantized.onnx decoder_model_merged_quantized.onnx; do
+  curl -Lo "$V/whisper-tiny/onnx/$f" "$M/onnx/$f"
+done
+```
+
+`npm run models:upload` sends it to R2 with the rest. Until that upload runs,
+transcription on the translated pages fails to download its model, while the
+English pages keep working.
+
 Confirm you got the models you meant before uploading them:
 
 ```bash

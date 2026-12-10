@@ -6,8 +6,13 @@
  */
 import Icon from './Icon.astro';
 import StemPanel from './StemPanel.astro';
-import { PRIVACY_LINE } from '../consts';
 import { relatedTools, type Tool } from '../data/tools';
+import { localeOf } from '../i18n/locales';
+import { strings } from '../i18n/ui';
+import { localePath, localizeTool } from '../i18n/routes';
+
+const locale = localeOf(Astro.url.pathname);
+const s = strings(locale);
 
 interface Props {
   tool: Tool;
@@ -36,7 +41,7 @@ const {
   markers = false,
   stage = true,
   exportBar = true,
-  action = 'Download',
+  action = s.shell.download,
   dropTitle,
   dropHint,
   multiple = false,
@@ -44,17 +49,13 @@ const {
   results = false,
 } = Astro.props;
 
-const chain = relatedTools(tool.slug).slice(0, 3);
+const chain = relatedTools(tool.slug)
+  .slice(0, 3)
+  .map((next) => localizeTool(next, locale));
 
-const defaultDropTitle = multiple
-  ? 'Drop your audio files here'
-  : video
-    ? 'Drop a video or audio file here'
-    : 'Drop an audio file here';
+const defaultDropTitle = multiple ? s.shell.dropMany : video ? s.shell.dropVideo : s.shell.dropOne;
 
-const formats = video
-  ? 'MP4 · MOV · MKV · WEBM · MP3 · WAV and more'
-  : 'MP3 · WAV · M4A · AAC · OGG · FLAC and more';
+const formats = video ? s.shell.formatsVideo : s.shell.formatsAudio;
 ---
 
 <!-- data-cat on the root, so every control inside can reach the family hue. -->
@@ -80,10 +81,10 @@ const formats = video
       <div class="drop__center">
         <div class="drop__title">{dropTitle ?? defaultDropTitle}</div>
         <p class="drop__hint">
-          {dropHint ?? 'or paste one from your clipboard'}
+          {dropHint ?? s.shell.dropHint}
         </p>
         <button type="button" class="drop__btn" data-browse>
-          Choose file{multiple ? 's' : ''}
+          {multiple ? s.shell.chooseMany : s.shell.chooseOne}
         </button>
       </div>
       <span class="drop__line" aria-hidden="true"></span>
@@ -92,7 +93,7 @@ const formats = video
       <span class="drop__formats">{formats}</span>
       <span class="drop__privacy">
         <Icon name="shield-check" size={14} />
-        {PRIVACY_LINE}
+        {s.site.privacyLine}
       </span>
       {/* Filled in by the runtime only in a browser that hosts WebMCP. */}
       <span class="drop__agent" data-agent-status role="status" hidden></span>
@@ -121,7 +122,7 @@ const formats = video
       <p class="alert__title" data-alert-title></p>
       <p class="alert__fix" data-alert-fix></p>
     </div>
-    <button type="button" class="alert__close" data-alert-close aria-label="Dismiss">
+    <button type="button" class="alert__close" data-alert-close aria-label={s.shell.dismiss}>
       <Icon name="x" size={15} />
     </button>
   </div>
@@ -146,15 +147,15 @@ const formats = video
         multiple && (
           <button type="button" class="btn btn--ghost btn--sm" data-add-files>
             <Icon name="plus" size={16} />
-            <span aria-hidden="true">Add files</span>
-            <span class="visually-hidden">Add more files to the ones already loaded</span>
+            <span aria-hidden="true">{s.shell.addFiles}</span>
+            <span class="visually-hidden">{s.shell.addFilesLong}</span>
           </button>
         )
       }
       <button type="button" class="btn btn--ghost btn--sm" data-reset>
         <Icon name="x" size={16} />
-        <span class="visually-hidden">Remove file and start over</span>
-        <span aria-hidden="true">Clear</span>
+        <span class="visually-hidden">{s.shell.clearLong}</span>
+        <span aria-hidden="true">{s.shell.clear}</span>
       </button>
       <input
         type="file"
@@ -186,7 +187,7 @@ const formats = video
           </div>
 
           <div class="stage__canvas-wrap" data-canvas-wrap>
-            <canvas data-canvas aria-label="Audio waveform" role="img" />
+            <canvas data-canvas aria-label={s.shell.waveform} role="img" />
 
             {selection && (
               <>
@@ -197,7 +198,7 @@ const formats = video
                   data-handle="start"
                   role="slider"
                   tabindex="0"
-                  aria-label="Selection start"
+                  aria-label={s.shell.selectionStart}
                   aria-valuemin="0"
                   aria-valuenow="0"
                   hidden
@@ -209,7 +210,7 @@ const formats = video
                   data-handle="end"
                   role="slider"
                   tabindex="0"
-                  aria-label="Selection end"
+                  aria-label={s.shell.selectionEnd}
                   aria-valuemin="0"
                   aria-valuenow="0"
                   hidden
@@ -223,7 +224,7 @@ const formats = video
               <div
                 class="stage__markers"
                 data-markers
-                aria-label="Cut points"
+                aria-label={s.shell.cutPoints}
                 role="group"
               />
             )}
@@ -244,7 +245,7 @@ const formats = video
               type="button"
               class="transport__btn"
               data-play
-              aria-label="Play"
+              aria-label={s.shell.play}
               aria-pressed="false"
             >
               <span data-icon-play style="display:flex">
@@ -259,7 +260,7 @@ const formats = video
               type="button"
               class="transport__btn"
               data-skip-start
-              aria-label="Jump to start"
+              aria-label={s.shell.jumpStart}
             >
               <Icon name="skip-back" size={16} weight="fill" />
             </button>
@@ -268,7 +269,7 @@ const formats = video
               type="button"
               class="transport__btn"
               data-skip-end
-              aria-label="Jump to end"
+              aria-label={s.shell.jumpEnd}
             >
               <Icon name="skip-forward" size={16} weight="fill" />
             </button>
@@ -277,7 +278,7 @@ const formats = video
               type="button"
               class="transport__btn"
               data-loop
-              aria-label="Loop playback"
+              aria-label={s.shell.loop}
               aria-pressed="false"
             >
               <Icon name="repeat" size={16} />
@@ -287,24 +288,24 @@ const formats = video
             <div class="transport__spacer" />
 
             <p class="transport__keys" aria-hidden="true">
-              <kbd>Space</kbd> play
+              <kbd>Space</kbd> {s.shell.keysPlay}
               <span>·</span>
-              <kbd>⌥</kbd>scroll zoom
+              <kbd>⌥</kbd>{s.shell.keysZoom}
               {markers && (
                 <>
                   <span>·</span>
-                  double-click to cut
+                  {s.shell.keysCut}
                 </>
               )}
             </p>
 
-            <div class="zoomer" role="group" aria-label="Zoom">
+            <div class="zoomer" role="group" aria-label={s.shell.zoom}>
               <button
                 type="button"
                 class="transport__btn"
                 data-zoom-out
-                aria-label="Zoom out"
-                title="Zoom out (-)"
+                aria-label={s.shell.zoomOut}
+                title={s.shell.zoomOutTitle}
               >
                 <Icon name="magnifying-glass-minus" size={16} />
               </button>
@@ -315,7 +316,7 @@ const formats = video
                 type="button"
                 class="zoomer__level tnum"
                 data-zoom-fit
-                title="Fit the whole file (0)"
+                title={s.shell.zoomFitTitle}
               >
                 1&#215;
               </button>
@@ -324,8 +325,8 @@ const formats = video
                 type="button"
                 class="transport__btn"
                 data-zoom-in
-                aria-label="Zoom in"
-                title="Zoom in (+)"
+                aria-label={s.shell.zoomIn}
+                title={s.shell.zoomInTitle}
               >
                 <Icon name="magnifying-glass-plus" size={16} />
               </button>
@@ -335,8 +336,8 @@ const formats = video
                   type="button"
                   class="transport__btn"
                   data-zoom-selection
-                  aria-label="Zoom to the selection"
-                  title="Zoom to the selection (S)"
+                  aria-label={s.shell.zoomSelection}
+                  title={s.shell.zoomSelectionTitle}
                 >
                   <Icon name="crop" size={16} />
                 </button>
@@ -365,14 +366,14 @@ const formats = video
         <div class="export">
           <div class="field export__field" data-format-field>
             <label class="label" for="format-select">
-              Format
+              {s.shell.format}
             </label>
             <select class="select" id="format-select" data-format />
           </div>
 
           <div class="field export__field" data-quality-field>
             <label class="label" for="quality-select">
-              Quality
+              {s.shell.quality}
             </label>
             <select class="select" id="quality-select" data-quality />
           </div>
@@ -391,12 +392,12 @@ const formats = video
     {
       chain.length > 0 && (
         <div class="chain" data-chain hidden>
-          <span class="chain__label">Saved. Keep going?</span>
+          <span class="chain__label">{s.shell.chainLabel}</span>
           <div class="chain__links">
             {chain.map((next) => (
               <a
                 class="btn btn--quiet btn--sm"
-                href={`/${next.slug}`}
+                href={localePath(locale, next.slug)}
                 data-chain-link
                 data-cat={next.category}
               >
@@ -413,7 +414,7 @@ const formats = video
   </div>
 </div>
 
-<div class="drop-overlay" aria-hidden="true">Drop the file anywhere</div>
+<div class="drop-overlay" aria-hidden="true">{s.shell.dropOverlay}</div>
 
 <script>
   // The "Choose files" button sits inside the dropzone, whose own click

@@ -104,7 +104,7 @@ export async function encodeAac(buffer: AudioBuffer, options: AacOptions = {}): 
       reject(
         audioError(
           'encode-failed',
-          'The AAC encoder failed to load. Check your connection and press the button again, or choose MP3 instead.',
+          { key: 'aacLoad' },
           { stage: 'aac-worker', ...describeError(event.error ?? event.message) }
         )
       );
@@ -133,7 +133,7 @@ export async function encodeAac(buffer: AudioBuffer, options: AacOptions = {}): 
           message.stage === 'load'
             ? audioError(
                 'encode-failed',
-                'The AAC encoder failed to load. Check your connection and press the button again, or choose MP3 instead.',
+                { key: 'aacLoad' },
                 detail
               )
             : audioError('encode-failed', undefined, detail)

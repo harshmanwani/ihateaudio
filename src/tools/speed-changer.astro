@@ -1,0 +1,459 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './speed-changer.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('speed-changer');
+---
+
+<ToolShell tool={tool}>
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.speed}</span>
+      <span class="hint">{strings.speedHint}</span>
+    </div>
+
+    {/*
+      One number, both of its consequences.
+
+      Speed changes the running time and, unless you stop it, the pitch — and
+      the second one is the surprise. Putting the length bars above a semitone
+      ruler makes 1.5x read as "two thirds as long, and a fifth higher", which
+      is the sentence people actually needed. The keep-pitch switch then has
+      something to move: the marker drops to zero and the position it left is
+      held as a ghost, so the switch stops being a checkbox with a caption.
+    */}
+    <div class="speedmap controls__full" data-speedmap-panel>
+      <canvas class="speedmap__canvas" data-speedmap aria-hidden="true"></canvas>
+    </div>
+
+    <div class="field controls__full">
+      <label class="label" for="speed">
+        {strings.playbackSpeed}
+        <span class="label__value" data-out="speed">1.00x</span>
+      </label>
+      <div class="slider-row">
+        <input
+          class="slider"
+          id="speed"
+          data-control="speed"
+          type="range"
+          min="0.25"
+          max="4"
+          step="0.05"
+          value="1"
+        />
+        <input
+          class="num"
+          data-control="speed-num"
+          type="number"
+          min="0.25"
+          max="4"
+          step="0.05"
+          value="1"
+          aria-label={strings.playbackSpeedNum}
+        />
+      </div>
+    </div>
+
+    <div class="field controls__full">
+      <span class="label" id="speed-presets">{strings.presets}</span>
+      <div class="seg" role="group" aria-labelledby="speed-presets">
+        <button type="button" class="seg__btn" data-preset="0.5" aria-label={strings.presetHalf} aria-pressed="false">0.5</button>
+        <button type="button" class="seg__btn" data-preset="0.75" aria-label={strings.presetThreeQuarter} aria-pressed="false">0.75</button>
+        <button type="button" class="seg__btn" data-preset="1" aria-label={strings.presetOriginal} aria-pressed="true">1</button>
+        <button type="button" class="seg__btn" data-preset="1.25" aria-label={strings.presetOneQuarter} aria-pressed="false">1.25</button>
+        <button type="button" class="seg__btn" data-preset="1.5" aria-label={strings.presetOneHalf} aria-pressed="false">1.5</button>
+        <button type="button" class="seg__btn" data-preset="2" aria-label={strings.presetDouble} aria-pressed="false">2</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <span class="label">{strings.pitch}</span>
+      <label class="switch">
+        <input type="checkbox" data-control="keep-pitch" />
+        <span>{strings.keepPitch}</span>
+      </label>
+      <span class="hint" data-out="pitch-hint">
+        {strings.pitchOff}
+      </span>
+    </div>
+
+    <div class="field">
+      <span class="label">
+        {strings.newLength}
+        <span class="label__value tnum" data-out="length">·</span>
+      </span>
+      <span class="hint" data-out="length-hint">{strings.lengthEmpty}</span>
+    </div>
+  </div>
+</ToolShell>
+
+<style>
+  .speedmap {
+    padding: var(--s4);
+    border-radius: var(--r-md);
+    background: var(--stage-2, var(--surface));
+  }
+
+  .speedmap__canvas {
+    width: 100%;
+    height: 164px;
+    display: block;
+  }
+
+  @media (max-width: 560px) {
+    .speedmap__canvas {
+      height: 150px;
+    }
+  }
+</style>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { lookup, toolText } from '../lib/i18n';
+  import { changeSpeed } from '../lib/audio/dsp';
+  import { changeTempo } from '../lib/audio/stretch';
+  import { clamp, duration, pct } from '../lib/format';
+  import { panelColors, panelContext } from '../lib/canvas';
+
+  let sourceDuration = 0;
+  let wired = false;
+
+  const INTERVALS = lookup().list('intervals');
+
+  /**
+   * How far the pitch moves, named.
+   *
+   * Only named when the ratio actually lands on an interval — 2x really is an
+   * octave and 1.5x really is a fifth, and saying so is the useful part. A rate
+   * of 1.35 is not any interval, and pretending otherwise would be worse than
+   * giving the number.
+   */
+  function pitchLabel(semitones: number): string {
+    if (Math.abs(semitones) < 0.02) return toolText('noChange');
+    const rounded = Math.round(semitones);
+    const exact = Math.abs(semitones - rounded) < 0.06;
+    const up = semitones > 0;
+    const size = Math.abs(rounded);
+    if (exact && size <= 12) {
+      return toolText(up ? 'intervalUp' : 'intervalDown', { interval: INTERVALS[size] ?? '' });
+    }
+    if (exact && size % 12 === 0) {
+      return toolText(up ? 'octavesUp' : 'octavesDown', { n: size / 12 });
+    }
+    return toolText('semitones', {
+      n: `${semitones > 0 ? '+' : '−'}${Math.abs(semitones).toFixed(1)}`,
+    });
+  }
+
+  function drawMap(
+    panel: HTMLElement,
+    canvas: HTMLCanvasElement,
+    rate: number,
+    holdsPitch: boolean
+  ): void {
+    const cssWidth = canvas.clientWidth;
+    const cssHeight = canvas.clientHeight;
+    if (cssWidth < 1 || cssHeight < 1) return;
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const width = Math.round(cssWidth * dpr);
+    const height = Math.round(cssHeight * dpr);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+
+    const context = panelContext(canvas);
+    if (!context) return;
+    context.clearRect(0, 0, width, height);
+
+    const { ink, hue } = panelColors(panel);
+
+    const padL = 56 * dpr;
+    const padR = 14 * dpr;
+    const plotW = width - padL - padR;
+
+    context.font = `${10 * dpr}px system-ui, sans-serif`;
+    context.textBaseline = 'middle';
+
+    // ---- Length. Both bars on one axis, so the ratio is the picture. ----
+    const newDuration = sourceDuration / rate;
+    const longest = Math.max(sourceDuration, newDuration) || 1;
+    const barH = 20 * dpr;
+    const barGap = 8 * dpr;
+    const barsTop = 12 * dpr;
+
+    const bar = (index: number, title: string, seconds: number, accent: string): void => {
+      const y = barsTop + index * (barH + barGap);
+      context.textAlign = 'right';
+      context.fillStyle = `color-mix(in oklch, ${ink} 55%, transparent)`;
+      context.fillText(title, padL - 10 * dpr, y + barH / 2);
+
+      context.fillStyle = `color-mix(in oklch, ${ink} 6%, transparent)`;
+      context.fillRect(padL, y, plotW, barH);
+
+      const w = Math.max(2 * dpr, (seconds / longest) * plotW);
+      context.fillStyle = accent;
+      context.beginPath();
+      context.roundRect(padL, y, w, barH, 3 * dpr);
+      context.fill();
+
+      const inside = w > 66 * dpr;
+      context.textAlign = inside ? 'right' : 'left';
+      context.fillStyle = inside
+        ? `color-mix(in oklch, ${ink} 92%, transparent)`
+        : `color-mix(in oklch, ${ink} 70%, transparent)`;
+      context.fillText(duration(seconds), padL + w + (inside ? -8 : 8) * dpr, y + barH / 2);
+    };
+
+    bar(0, toolText('mapNow'), sourceDuration, `color-mix(in oklch, ${ink} 26%, transparent)`);
+    bar(1, toolText('mapAfter'), newDuration, `color-mix(in oklch, ${hue} 70%, transparent)`);
+
+    // ---- Pitch. ----
+    const rulerTop = barsTop + barH * 2 + barGap + 34 * dpr;
+    const rulerY = rulerTop + 14 * dpr;
+    if (rulerY + 24 * dpr > height) return;
+
+    // The slider's own range, in semitones: 0.25x is two octaves down, 4x is two
+    // octaves up. Fixing the axis to that means the marker never rescales.
+    const limit = 24;
+    const px = (semitones: number) =>
+      padL + ((clamp(semitones, -limit, limit) + limit) / (limit * 2)) * plotW;
+
+    context.textAlign = 'right';
+    context.fillStyle = `color-mix(in oklch, ${ink} 55%, transparent)`;
+    context.fillText(toolText('pitch'), padL - 10 * dpr, rulerY);
+
+    context.fillStyle = `color-mix(in oklch, ${ink} 8%, transparent)`;
+    context.fillRect(padL, rulerY - 4 * dpr, plotW, 8 * dpr);
+
+    for (let semitone = -limit; semitone <= limit; semitone += 1) {
+      const octave = semitone % 12 === 0;
+      context.strokeStyle = `color-mix(in oklch, ${ink} ${octave ? 30 : 10}%, transparent)`;
+      context.lineWidth = dpr;
+      const reach = octave ? 10 * dpr : 5 * dpr;
+      context.beginPath();
+      context.moveTo(px(semitone), rulerY - reach);
+      context.lineTo(px(semitone), rulerY + reach);
+      context.stroke();
+
+      if (octave) {
+        context.textAlign = 'center';
+        context.fillStyle = `color-mix(in oklch, ${ink} 38%, transparent)`;
+        context.fillText(
+          semitone === 0
+            ? toolText('mapSame')
+            : toolText('mapOctave', {
+                n: `${semitone > 0 ? '+' : '−'}${Math.abs(semitone) / 12}`,
+              }),
+          px(semitone),
+          rulerY + 22 * dpr
+        );
+      }
+    }
+
+    const moved = 12 * Math.log2(rate);
+    const landing = holdsPitch ? 0 : moved;
+
+    // With the switch on, the position the pitch would have taken is held as a
+    // ghost. That contrast is the whole content of the switch.
+    if (holdsPitch && Math.abs(moved) > 0.02) {
+      context.strokeStyle = `color-mix(in oklch, ${ink} 30%, transparent)`;
+      context.lineWidth = 1.5 * dpr;
+      context.setLineDash([3 * dpr, 3 * dpr]);
+      context.beginPath();
+      context.moveTo(px(moved), rulerY - 12 * dpr);
+      context.lineTo(px(moved), rulerY + 12 * dpr);
+      context.stroke();
+      context.setLineDash([]);
+    }
+
+    context.fillStyle = hue;
+    context.beginPath();
+    context.arc(px(landing), rulerY, 6 * dpr, 0, Math.PI * 2);
+    context.fill();
+
+    context.font = `600 ${11 * dpr}px system-ui, sans-serif`;
+    context.fillStyle = ink;
+    const right = px(landing) > padL + plotW * 0.6;
+    context.textAlign = right ? 'right' : 'left';
+    context.fillText(
+      holdsPitch ? toolText('mapHeld') : pitchLabel(moved),
+      px(landing) + (right ? -12 : 12) * dpr,
+      rulerY - 16 * dpr
+    );
+
+    if (holdsPitch && Math.abs(moved) > 0.02) {
+      context.font = `${10 * dpr}px system-ui, sans-serif`;
+      context.fillStyle = `color-mix(in oklch, ${ink} 45%, transparent)`;
+      const ghostRight = px(moved) > padL + plotW * 0.6;
+      context.textAlign = ghostRight ? 'right' : 'left';
+      context.fillText(
+        toolText('mapWouldHaveBeen', { pitch: pitchLabel(moved) }),
+        px(moved) + (ghostRight ? -10 : 10) * dpr,
+        rulerY + 22 * dpr
+      );
+    }
+  }
+
+  function rateOf(): number {
+    return clamp(tool?.value('speed', 1) ?? 1, 0.25, 4);
+  }
+
+  function keepsPitch(): boolean {
+    return tool?.flag('keep-pitch') ?? false;
+  }
+
+  /** 1.5 -> "1-5x", so the download name records what was done to it. */
+  function rateSuffix(rate: number): string {
+    return `${String(Number(rate.toFixed(2))).replace('.', '-')}x`;
+  }
+
+  const tool = createTool({
+    suffix: toolText('suffix'),
+    defaultFormat: 'mp3',
+
+    agent: {
+      name: 'set_speed',
+      description:
+        'Set the playback speed multiplier and whether the pitch is held. 1 is the original. The new-length and pitch readouts and the preview update at once; nothing is saved.',
+      params: [
+        {
+          key: 'speed',
+          description: 'Speed multiplier, 0.25 to 4. Below 1 is slower, above 1 is faster; 2 is double speed.',
+          type: 'number',
+          min: 0.25,
+          max: 4,
+        },
+        {
+          key: 'keepPitch',
+          control: 'keep-pitch',
+          description:
+            'Hold the original pitch by time-stretching, instead of letting it rise and fall with the speed like a record. Rendered on download, not previewed.',
+          type: 'boolean',
+        },
+      ],
+    },
+
+    onReady(ctx, runtime) {
+      sourceDuration = ctx.buffer.duration;
+      const root = runtime.root;
+
+      const range = root.querySelector<HTMLInputElement>('[data-control="speed"]');
+      const num = root.querySelector<HTMLInputElement>('[data-control="speed-num"]');
+      const keep = root.querySelector<HTMLInputElement>('[data-control="keep-pitch"]');
+      const readout = root.querySelector<HTMLElement>('[data-out="speed"]');
+      const length = root.querySelector<HTMLElement>('[data-out="length"]');
+      const lengthHint = root.querySelector<HTMLElement>('[data-out="length-hint"]');
+      const pitchHint = root.querySelector<HTMLElement>('[data-out="pitch-hint"]');
+      const presets = root.querySelectorAll<HTMLButtonElement>('[data-preset]');
+      const mapPanel = root.querySelector<HTMLElement>('[data-speedmap-panel]');
+      const mapCanvas = root.querySelector<HTMLCanvasElement>('[data-speedmap]');
+      if (!range) return;
+
+      const paint = (): void => {
+        const rate = rateOf();
+        if (mapPanel && mapCanvas) drawMap(mapPanel, mapCanvas, rate, keepsPitch());
+        range.style.setProperty('--pct', `${pct(rate, 0.25, 4)}%`);
+        if (readout) readout.textContent = `${rate.toFixed(2)}x`;
+        if (length) length.textContent = duration(sourceDuration / rate);
+        if (lengthHint) {
+          lengthHint.textContent =
+            rate === 1
+              ? toolText('lengthUnchanged', { time: duration(sourceDuration) })
+              : toolText('lengthWas', { time: duration(sourceDuration) });
+        }
+        if (pitchHint) {
+          pitchHint.textContent = keepsPitch()
+            ? toolText('pitchOn')
+            : toolText('pitchOff');
+        }
+        presets.forEach((button) => {
+          button.setAttribute(
+            'aria-pressed',
+            String(Math.abs(Number(button.dataset.preset) - rate) < 0.001)
+          );
+        });
+      };
+
+      const commit = (): void => {
+        paint();
+        runtime.refreshPreview();
+      };
+
+      // The canvas has no width until the workspace is on screen.
+      requestAnimationFrame(paint);
+
+      if (wired) {
+        paint();
+        return;
+      }
+      wired = true;
+
+      if (mapPanel) new ResizeObserver(paint).observe(mapPanel);
+
+      // Readouts follow the drag; the resample waits for the pointer to lift,
+      // so dragging over a long track does not stutter.
+      range.addEventListener('input', () => {
+        if (num) num.value = range.value;
+        paint();
+      });
+      range.addEventListener('change', commit);
+
+      num?.addEventListener('input', () => {
+        const typed = Number(num.value);
+        if (num.value.trim() === '' || !Number.isFinite(typed)) return;
+        range.value = String(clamp(typed, 0.25, 4));
+        paint();
+      });
+
+      // Snap the box back to the clamped value once the user is done typing.
+      num?.addEventListener('change', () => {
+        if (num) num.value = range.value;
+        commit();
+      });
+
+      keep?.addEventListener('change', commit);
+
+      presets.forEach((button) => {
+        button.addEventListener('click', () => {
+          range.value = button.dataset.preset ?? '1';
+          if (num) num.value = range.value;
+          commit();
+        });
+      });
+
+      paint();
+    },
+
+    // Resampling is cheap enough to redo on every change. WSOLA is not, so the
+    // pitch-preserving mode auditions the source and renders on download.
+    preview(ctx) {
+      const rate = rateOf();
+      if (rate === 1 || keepsPitch()) return ctx.buffer;
+      return changeSpeed(ctx.buffer, rate);
+    },
+
+    async process(ctx) {
+      const rate = rateOf();
+      if (Math.abs(rate - 1) < 0.001) return ctx.buffer;
+
+      if (!keepsPitch()) {
+        return { buffer: changeSpeed(ctx.buffer, rate), suffix: rateSuffix(rate) };
+      }
+
+      // Let the progress bar paint before the synchronous stretch takes the
+      // main thread for a second or two.
+      ctx.progress(0.05);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return { buffer: changeTempo(ctx.buffer, rate), suffix: rateSuffix(rate) };
+    },
+  });
+</script>

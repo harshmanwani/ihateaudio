@@ -1,41 +1,49 @@
 ---
 import Icon from './Icon.astro';
 import Logo from './Logo.astro';
-import { CATEGORIES, toolsIn } from '../data/tools';
+import { toolsIn } from '../data/tools';
+import { localeOf } from '../i18n/locales';
+import { strings } from '../i18n/ui';
+import { localePath, localizedCategories, localizeTool } from '../i18n/routes';
 
 const path = Astro.url.pathname;
+const locale = localeOf(path);
+const s = strings(locale);
+const home = localePath(locale, null);
+/** Reference pages are English only; say so to a reader on a translated page. */
+const refLang = locale === 'en' ? undefined : 'en';
 ---
 
 <header class="hdr" data-hdr>
   <div class="wrap hdr__inner">
-    <a class="wordmark" href="/" aria-label="ihateaudio, home">
+    <a class="wordmark" href={home} aria-label={s.site.homeLabel}>
       <Logo size={28} class="wordmark__mark" />
       <span class="wordmark__text">i<em>hate</em>audio</span>
     </a>
 
-    <nav class="hdr__nav" aria-label="Main">
+    <nav class="hdr__nav" aria-label={s.header.mainNav}>
       <!-- The launcher, reachable from any page: every tool, with its own art,
            one click away. -->
       <details class="meganav" data-meganav>
-        <summary class="hdr__link hdr__link--menu" aria-label="All tools menu">
+        <summary class="hdr__link hdr__link--menu" aria-label={s.header.menuLabel}>
           <Icon name="squares-four" size={17} weight="duotone" />
-          <span>All tools</span>
+          <span>{s.header.allTools}</span>
           <Icon name="caret-down" size={12} class="meganav__caret" />
         </summary>
         <div class="meganav__panel">
           <div class="wrap meganav__inner">
             <div class="meganav__grid">
               {
-                CATEGORIES.map((category) => (
+                localizedCategories(locale).map((category) => (
                   <div class="meganav__group" data-cat={category.id}>
                     <div class="meganav__cat">
                       <span class="meganav__dot" aria-hidden="true" />
                       {category.name}
                     </div>
                     <ul>
-                      {toolsIn(category.id).map((tool) => (
+                      {toolsIn(category.id).map((tool) => localizeTool(tool, locale)).map((tool) => (
                         <li>
-                          <a href={`/${tool.slug}`} data-cat={tool.category}>
+                          <a href={localePath(locale, tool.slug)} data-cat={tool.category}>
                             <span class="meganav__glyph" aria-hidden="true">
                               {tool.icon3d ? (
                                 <img
@@ -63,21 +71,21 @@ const path = Astro.url.pathname;
             <!-- The reference pages live here too, which is the only way they
                  are reachable from a phone. -->
             <div class="meganav__foot">
-              <a href="/loudness-targets">
+              <a href="/loudness-targets" hreflang={refLang}>
                 <Icon name="gauge" size={16} weight="duotone" />
-                Loudness targets
+                {s.header.loudnessTargets}
               </a>
-              <a href="/audio-formats">
+              <a href="/audio-formats" hreflang={refLang}>
                 <Icon name="swap" size={16} weight="duotone" />
-                Format guide
+                {s.header.formatGuide}
               </a>
-              <a href="/about">
+              <a href="/about" hreflang={refLang}>
                 <Icon name="info" size={16} weight="duotone" />
-                About
+                {s.header.about}
               </a>
               <span class="meganav__privacy">
                 <Icon name="shield-check" size={15} />
-                Nothing you open here is uploaded
+                {s.header.menuPrivacy}
               </span>
             </div>
           </div>
@@ -87,21 +95,23 @@ const path = Astro.url.pathname;
       <a
         class="hdr__link hdr__link--wide"
         href="/loudness-targets"
+        hreflang={refLang}
         aria-current={path === '/loudness-targets' ? 'page' : undefined}
-        >Loudness targets</a
+        >{s.header.loudnessTargets}</a
       >
       <a
         class="hdr__link hdr__link--wide"
         href="/audio-formats"
+        hreflang={refLang}
         aria-current={path === '/audio-formats' ? 'page' : undefined}
-        >Format guide</a
+        >{s.header.formatGuide}</a
       >
 
       <!-- Revealed by InstallPrompt only where installing is actually possible,
            so it is never a button that does nothing. -->
       <button type="button" class="hdr__install" data-pwa-trigger hidden>
         <Icon name="download-simple" size={15} />
-        <span>Install</span>
+        <span>{s.header.install}</span>
       </button>
     </nav>
   </div>

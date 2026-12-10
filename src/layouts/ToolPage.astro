@@ -3,6 +3,15 @@ import Base from './Base.astro';
 import Icon from '../components/Icon.astro';
 import { SITE } from '../consts';
 import { getTool, relatedTools, categoryOf, toolsIn } from '../data/tools';
+import { localeOf } from '../i18n/locales';
+import { strings } from '../i18n/ui';
+import { format } from '../lib/i18n';
+import {
+  alternatesFor,
+  localePath,
+  localizeCategory,
+  localizeTool,
+} from '../i18n/routes';
 
 export interface FaqItem {
   q: string;
@@ -15,18 +24,28 @@ interface Props {
   steps: string[];
   /** Also emitted as FAQPage structured data, which earns rich results. */
   faq: FaqItem[];
+  /** The tool's own labels, carried to its script through the page's island. */
+  toolStrings?: Record<string, unknown>;
 }
 
-const { slug, steps, faq } = Astro.props;
+const { slug, steps, faq, toolStrings } = Astro.props;
 
-const tool = getTool(slug);
-const category = categoryOf(slug);
-const related = relatedTools(slug);
+const locale = localeOf(Astro.url.pathname);
+const s = strings(locale);
+const tool = localizeTool(getTool(slug), locale);
+const baseCategory = categoryOf(slug);
+const category = baseCategory ? localizeCategory(baseCategory, locale) : undefined;
+const related = relatedTools(slug).map((t) => localizeTool(t, locale));
 const siblings = category
-  ? toolsIn(category.id).filter((t) => t.slug !== slug)
+  ? toolsIn(category.id)
+      .filter((t) => t.slug !== slug)
+      .map((t) => localizeTool(t, locale))
   : [];
 
-const path = `/${slug}`;
+const path = localePath(locale, slug);
+const home = localePath(locale, null);
+const href = (englishSlug: string): string => localePath(locale, englishSlug);
+const inLanguage = locale;
 
 const schema = [
   {
@@ -34,23 +53,22 @@ const schema = [
     '@type': 'SoftwareApplication',
     name: tool.name,
     url: new URL(path, SITE.url).href,
+    inLanguage,
     applicationCategory: 'MultimediaApplication',
-    operatingSystem: 'Any browser',
+    operatingSystem: s.toolPage.operatingSystem,
     description: tool.description,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-    featureList: [
-      'Runs entirely in the browser',
-      'No file upload',
-      'No account required',
-      'No file size limit',
-    ],
+    featureList: s.toolPage.features,
   },
   {
     '@context': 'https://schema.org',
     '@type': 'HowTo',
-    name: `How to use the ${tool.name.toLowerCase()}`,
+    name: format(s.toolPage.howToName, {
+      name: locale === 'de' ? tool.name : tool.name.toLowerCase(),
+    }),
+    inLanguage,
     totalTime: 'PT1M',
-    tool: [{ '@type': 'HowToTool', name: 'A web browser' }],
+    tool: [{ '@type': 'HowToTool', name: s.toolPage.webBrowser }],
     step: steps.map((text, index) => ({
       '@type': 'HowToStep',
       position: index + 1,
@@ -60,6 +78,7 @@ const schema = [
   {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
+    inLanguage,
     mainEntity: faq.map((item) => ({
       '@type': 'Question',
       name: item.q,
@@ -73,8 +92,8 @@ const schema = [
       {
         '@type': 'ListItem',
         position: 1,
-        name: 'All tools',
-        item: SITE.url,
+        name: s.toolPage.allTools,
+        item: new URL(home, SITE.url).href,
       },
       {
         '@type': 'ListItem',
@@ -87,11 +106,18 @@ const schema = [
 ];
 ---
 
-<Base title={tool.title} description={tool.description} path={path} schema={schema}>
+<Base
+  title={tool.title}
+  description={tool.description}
+  path={path}
+  schema={schema}
+  alternates={alternatesFor(slug)}
+  toolStrings={toolStrings}
+>
   <div class="wrap toolpage">
     <div class="toolhead">
-      <nav class="toolhead__crumbs" aria-label="Breadcrumb">
-        <a href="/">All tools</a>
+      <nav class="toolhead__crumbs" aria-label={s.toolPage.breadcrumb}>
+        <a href={home}>{s.toolPage.allTools}</a>
         <Icon name="caret-right" size={12} />
         <span>{category?.name}</span>
       </nav>
@@ -125,7 +151,7 @@ const schema = [
     <div class="wrap toolbody">
       <div class="toolbody__main">
         <section aria-labelledby="how">
-          <h2 id="how">How to use it</h2>
+          <h2 id="how">{s.toolPage.howToUse}</h2>
           <ol class="steps">
             {steps.map((step) => <li><span>{step}</span></li>)}
           </ol>
@@ -138,7 +164,7 @@ const schema = [
         {
           faq.length > 0 && (
             <section aria-labelledby="faq-heading">
-              <h2 id="faq-heading">Questions</h2>
+              <h2 id="faq-heading">{s.toolPage.questions}</h2>
               <div class="faq">
                 {faq.map((item) => (
                   <details>
@@ -156,11 +182,11 @@ const schema = [
         {
           related.length > 0 && (
             <div class="aside__group">
-              <h3>Works well with</h3>
+              <h3>{s.toolPage.worksWellWith}</h3>
               <ul class="aside__list">
                 {related.map((item) => (
                   <li>
-                    <a href={`/${item.slug}`} data-cat={item.category}>
+                    <a href={href(item.slug)} data-cat={item.category}>
                       <span class="aside__icon" aria-hidden="true">
                         {item.icon3d ? (
                           <img
@@ -187,11 +213,11 @@ const schema = [
         {
           siblings.length > 0 && (
             <div class="aside__group">
-              <h3>More in {category?.name}</h3>
+              <h3>{format(s.toolPage.moreIn, { category: category?.name ?? '' })}</h3>
               <ul class="aside__list">
                 {siblings.slice(0, 8).map((item) => (
                   <li>
-                    <a href={`/${item.slug}`} data-cat={item.category}>
+                    <a href={href(item.slug)} data-cat={item.category}>
                       <span class="aside__icon" aria-hidden="true">
                         {item.icon3d ? (
                           <img
@@ -216,10 +242,18 @@ const schema = [
         }
 
         <div class="aside__group">
-          <h3>Reference</h3>
+          <h3>{s.toolPage.reference}</h3>
           <ul class="aside__list aside__list--plain">
-            <li><a href="/loudness-targets">Loudness targets by platform</a></li>
-            <li><a href="/audio-formats">Which format should I use?</a></li>
+            <li>
+              <a href="/loudness-targets" hreflang={locale === 'en' ? undefined : 'en'}>
+                {s.toolPage.loudnessTargets}
+              </a>
+            </li>
+            <li>
+              <a href="/audio-formats" hreflang={locale === 'en' ? undefined : 'en'}>
+                {s.toolPage.formatGuide}
+              </a>
+            </li>
           </ul>
         </div>
       </aside>

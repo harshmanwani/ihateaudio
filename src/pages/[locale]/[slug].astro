@@ -1,0 +1,31 @@
+---
+/**
+ * A tool page in a translated language. The interface is the same component the
+ * English page renders; the copy comes from src/i18n/tools/<locale>/<slug>.ts.
+ */
+import type { AstroComponentFactory } from 'astro/runtime/server/index.js';
+import ToolPage from '../../layouts/ToolPage.astro';
+import { prefixOf } from '../../i18n/locales';
+import { localePages, localizeProseLinks } from '../../i18n/routes';
+
+const components = import.meta.glob<{ default: AstroComponentFactory }>('../../tools/*.astro', {
+  eager: true,
+});
+
+export function getStaticPaths() {
+  return localePages().map(({ locale, englishSlug, content }) => ({
+    params: { locale: prefixOf(locale).slice(1), slug: content.slug },
+    props: { locale, englishSlug, content },
+  }));
+}
+
+const { locale, englishSlug, content } = Astro.props;
+const Tool = components[`../../tools/${englishSlug}.astro`]?.default;
+if (!Tool) throw new Error(`No component for ${englishSlug}`);
+const prose = localizeProseLinks(content.prose, locale);
+---
+
+<ToolPage slug={englishSlug} steps={content.steps} faq={content.faq} toolStrings={content.ui}>
+  <Tool strings={content.ui} />
+  <Fragment slot="about" set:html={prose} />
+</ToolPage>

@@ -1,0 +1,302 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import RunAction from '../components/RunAction.astro';
+import AiSetup from '../components/AiSetup.astro';
+import Icon from '../components/Icon.astro';
+import { getTool } from '../data/tools';
+import { LOCALES, localeOf } from '../i18n/locales';
+import type { Ui } from './subtitle-generator.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('subtitle-generator');
+// Translated pages run the multilingual model, which can be told the spoken
+// language, so they get a language select. English pages keep tiny.en.
+const locale = localeOf(Astro.url.pathname);
+---
+
+<ToolShell tool={tool} video exportBar={false} action={strings.action}>
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.title}</span>
+      <span class="hint">{strings.hint}</span>
+    </div>
+
+    {/* preview mode, because the output of this tool is not a file the export
+        bar can save — it is a list of cues plus the .srt and .vtt buttons
+        below. Running it must therefore not deliver anything. */}
+    <RunAction
+      icon="closed-captioning"
+      mode="preview"
+      label={strings.runLabel}
+      busy={strings.runBusy}
+      hint={strings.runHint}
+      done={strings.runDone}
+    />
+
+    {
+      locale !== 'en' && (
+        <div class="field controls__full">
+          <label class="label" for="subtitle-language">{strings.language}</label>
+          <select class="select" id="subtitle-language" data-control="language">
+            <option value="auto">{strings.detectLanguage}</option>
+            {LOCALES.map((l) => (
+              <option value={l.code} selected={l.code === locale}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )
+    }
+
+    <AiSetup
+      bytes={tool.modelBytes ?? 0}
+      what={strings.aiWhat}
+      speed={strings.aiSpeed}
+    />
+
+    <div class="controls__full cues" data-cues hidden>
+      <div class="cues__bar">
+        <span class="cues__meta tnum" data-cues-meta></span>
+        <div class="cues__actions">
+          <button type="button" class="btn btn--quiet btn--sm" data-save-vtt>
+            <Icon name="download-simple" size={15} />
+            .vtt
+          </button>
+          <button type="button" class="btn btn--solid btn--sm" data-save-srt>
+            <Icon name="download-simple" size={15} />
+            {strings.downloadSrt}
+          </button>
+        </div>
+      </div>
+      <ol class="cues__list" data-cues-list></ol>
+    </div>
+  </div>
+</ToolShell>
+
+<style>
+  .cues {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s3);
+    border-top: 1px solid var(--line);
+    padding-top: var(--s5);
+  }
+
+  .cues__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+    flex-wrap: wrap;
+  }
+
+  .cues__meta {
+    font-size: var(--t-small);
+    color: var(--ink-2);
+  }
+
+  .cues__actions {
+    display: flex;
+    gap: var(--s2);
+  }
+
+  .cues__list {
+    max-height: 22rem;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--surface);
+  }
+
+  /*
+   * :global on every cue selector, because the rows are built in JavaScript.
+   *
+   * Astro scopes a <style> block by stamping a hash attribute onto the elements
+   * in its template, and elements created later with createElement never get it
+   * — so none of this reached the cue list at all. The visible symptom was a
+   * timecode running straight into its subtitle with no gap, but nothing here
+   * was applying: no grid, no padding, no dividers. Same reason StemPanel marks
+   * its .stem rules global.
+   */
+  :global(.cue) {
+    display: grid;
+    /* minmax rather than a fixed track, which would not grow for a long
+       timecode and would let it eat the gap. */
+    grid-template-columns: minmax(8.5rem, max-content) 1fr;
+    gap: var(--s3);
+    padding: var(--s3) var(--s4);
+    font-size: var(--t-ui);
+    line-height: 1.55;
+  }
+
+  :global(.cue + .cue) {
+    border-top: 1px solid var(--line);
+  }
+
+  :global(.cue__time) {
+    font-variant-numeric: tabular-nums;
+    font-size: var(--t-small);
+    color: var(--ink-2);
+    /* The arrow must never be a wrap point. */
+    white-space: nowrap;
+  }
+
+  /* A cue too short to read is the most common defect in automatic subtitles, so
+     it is flagged rather than left for someone to discover on screen. */
+  :global(.cue[data-tight='true'] .cue__time) {
+    color: var(--cat-vivid, var(--brand));
+    font-weight: 600;
+  }
+
+  @media (max-width: 560px) {
+    :global(.cue) {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { lookup, plural, toolText } from '../lib/i18n';
+  import type { ToolRuntime } from '../lib/tool';
+  import { createAiPanel } from '../lib/ai/panel';
+  import { transcribe, toSrt, toVtt } from '../lib/ai/transcribe';
+  import type { Segment } from '../lib/ai/transcribe';
+  import { languageFor, whisperFor } from '../lib/ai/models';
+  import type { Locale } from '../i18n/locales';
+  import { saveBlob } from '../lib/files';
+  import { baseName, timecode } from '../lib/format';
+
+  // Translated pages load the multilingual model; English pages keep tiny.en.
+  const WHISPER_MODEL = whisperFor(lookup().locale);
+  const WHISPER_ASSET = {
+    file: `${WHISPER_MODEL.dir}/onnx/encoder_model_quantized.onnx`,
+    bytes: WHISPER_MODEL.bytes,
+  };
+
+  const panels = new WeakMap<ToolRuntime, ReturnType<typeof createAiPanel>>();
+
+  /**
+   * Reading speed, in characters per second, below which a cue is too quick.
+   *
+   * Broadcast guidance sits around 15-20 characters per second for comfortable
+   * reading. 22 is a permissive threshold — flagging what is genuinely unreadable
+   * rather than everything that is merely brisk.
+   */
+  const MAX_CPS = 22;
+
+  const tool = createTool({
+    suffix: toolText('suffix'),
+    video: true,
+
+    onReady(_ctx, runtime) {
+      panels.set(
+        runtime,
+        createAiPanel(runtime.root.querySelector<HTMLElement>('[data-ai-setup]'), [WHISPER_ASSET], {
+          download: toolText('settingUp'),
+          start: toolText('starting'),
+          work: toolText('listening'),
+        })
+      );
+
+      // The last file's cues, and its save buttons, are not this file's.
+      const cues = runtime.root.querySelector<HTMLElement>('[data-cues]');
+      if (cues) cues.hidden = true;
+    },
+
+    async process(ctx) {
+      const runtime = tool;
+      if (!runtime) throw new Error('tool not ready');
+      const panel = panels.get(runtime);
+      const root = runtime.root;
+
+      const choice =
+        root.querySelector<HTMLSelectElement>('[data-control="language"]')?.value ?? 'auto';
+      const result = await transcribe(ctx.buffer, {
+        signal: ctx.signal,
+        model: WHISPER_MODEL,
+        language: languageFor(lookup().locale, choice as Locale | 'auto'),
+        timestamps: true,
+        onStage: (stage) => {
+          if (stage.phase === 'downloading') {
+            panel?.setPhase(toolText('settingUp'), stage.ratio);
+          } else if (stage.phase === 'starting') {
+            panel?.setPhase(toolText('starting'), null);
+          } else {
+            panel?.setPhase(toolText('listeningTimings'), null);
+          }
+          if (stage.ratio !== null) ctx.progress(stage.ratio);
+        },
+      });
+
+      panel?.finish();
+
+      const segments: Segment[] = result.segments;
+      if (segments.length === 0) {
+        throw new Error(toolText('noSpeech'));
+      }
+
+      const list = root.querySelector<HTMLElement>('[data-cues-list]');
+      const meta = root.querySelector<HTMLElement>('[data-cues-meta]');
+      const wrap = root.querySelector<HTMLElement>('[data-cues]');
+
+      let tight = 0;
+      if (list) {
+        list.innerHTML = '';
+        for (const segment of segments) {
+          const seconds = Math.max(0.001, segment.end - segment.start);
+          const cps = segment.text.length / seconds;
+          const isTight = cps > MAX_CPS;
+          if (isTight) tight += 1;
+
+          const row = document.createElement('li');
+          row.className = 'cue';
+          row.dataset.tight = String(isTight);
+
+          const time = document.createElement('span');
+          time.className = 'cue__time';
+          time.textContent = `${timecode(segment.start)} → ${timecode(segment.end)}`;
+          if (isTight) time.title = toolText('tooQuick', { cps: Math.round(cps) });
+
+          const text = document.createElement('span');
+          text.className = 'cue__text';
+          text.textContent = segment.text;
+
+          row.append(time, text);
+          list.append(row);
+        }
+      }
+
+      if (meta) {
+        const form = plural(lookup().locale, segments.length, { one: 'One', other: 'Other' });
+        meta.textContent = toolText(tight > 0 ? `metaTight${form}` : `metaReadable${form}`, {
+          n: segments.length,
+          tight,
+        });
+      }
+      if (wrap) wrap.hidden = false;
+
+      const stem = baseName(ctx.files[0]?.name ?? 'subtitles');
+      const srt = new Blob([toSrt(segments)], { type: 'text/plain;charset=utf-8' });
+      const vtt = new Blob([toVtt(segments)], { type: 'text/vtt;charset=utf-8' });
+
+      // Assigned, not added: the buttons outlive each run, and a listener added
+      // per run made one click save every file subtitled so far.
+      const saveSrt = root.querySelector<HTMLButtonElement>('[data-save-srt]');
+      if (saveSrt) saveSrt.onclick = () => saveBlob(srt, `${stem}.srt`);
+      const saveVtt = root.querySelector<HTMLButtonElement>('[data-save-vtt]');
+      if (saveVtt) saveVtt.onclick = () => saveBlob(vtt, `${stem}.vtt`);
+
+      return srt;
+    },
+  });
+</script>

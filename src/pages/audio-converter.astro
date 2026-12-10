@@ -1,8 +1,8 @@
 ---
 import ToolPage from '../layouts/ToolPage.astro';
-import ToolShell from '../components/ToolShell.astro';
+import AudioConverter from '../tools/audio-converter.astro';
+import { en } from '../tools/audio-converter.strings';
 import { getTool } from '../data/tools';
-import ConversionPanel from '../components/ConversionPanel.astro';
 
 const tool = getTool('audio-converter');
 
@@ -46,35 +46,8 @@ const faq = [
 ];
 ---
 
-<ToolPage slug={tool.slug} steps={steps} faq={faq}>
-  <ToolShell tool={tool} action="Convert and download">
-    <ConversionPanel
-      hint="Change the format in the bar below and this updates. WAV and MP3 need no download; every other format loads a converter once."
-    />
-
-    <div class="controls">
-      <div class="controls__head">
-        <span class="controls__title">Output</span>
-        <span class="hint">Choose the format and bitrate in the bar below.</span>
-      </div>
-
-      <div class="controls__full">
-        <div class="note note--info" data-tier-note hidden>
-          <div class="note__body">
-            <div class="note__title" data-tier-title></div>
-            <div data-tier-text></div>
-          </div>
-        </div>
-
-        <div class="note note--info" data-instant-note hidden>
-          <div class="note__body">
-            <div class="note__title" data-instant-title></div>
-            <div data-instant-text></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </ToolShell>
+<ToolPage slug={tool.slug} steps={steps} faq={faq} toolStrings={en}>
+  <AudioConverter strings={en} />
 
   <Fragment slot="about">
     <h2>What a conversion actually does</h2>
@@ -134,68 +107,3 @@ const faq = [
     </p>
   </Fragment>
 </ToolPage>
-
-<script>
-  import { createTool } from '../lib/tool';
-  import { wireConversionPanel } from '../lib/conversion';
-  import { formatById, isInstant } from '../lib/audio/export';
-
-  const tool = createTool({
-    suffix: 'converted',
-    onReady(_ctx, runtime) {
-      wireConversionPanel(runtime);
-    },
-    defaultFormat: 'mp3',
-
-    // The export bar performs the conversion; there is nothing to change about
-    // the audio itself, so the source buffer passes straight through.
-    process(ctx) {
-      return ctx.buffer;
-    },
-  });
-
-  if (tool) {
-    const root = tool.root;
-    const select = root.querySelector<HTMLSelectElement>('[data-format]');
-
-    const tierNote = root.querySelector<HTMLElement>('[data-tier-note]');
-    const tierTitle = root.querySelector<HTMLElement>('[data-tier-title]');
-    const tierText = root.querySelector<HTMLElement>('[data-tier-text]');
-
-    const instantNote = root.querySelector<HTMLElement>('[data-instant-note]');
-    const instantTitle = root.querySelector<HTMLElement>('[data-instant-title]');
-    const instantText = root.querySelector<HTMLElement>('[data-instant-text]');
-
-    const sync = (): void => {
-      if (!select) return;
-
-      let label: string;
-      let instant: boolean;
-      try {
-        label = formatById(select.value).label;
-        instant = isInstant(select.value);
-      } catch {
-        return;
-      }
-
-      if (tierNote && tierTitle && tierText) {
-        tierNote.hidden = instant;
-        tierTitle.textContent = `${label} needs the converter`;
-        tierText.textContent =
-          'No browser can encode this format on its own, so the first export of your session downloads a converter of about 31 MB from this site. It is reused for every conversion afterwards, and nothing is uploaded either way. Pick MP3 or WAV instead if you would rather avoid the download.';
-      }
-
-      if (instantNote && instantTitle && instantText) {
-        instantNote.hidden = !instant;
-        instantTitle.textContent = `${label} encodes immediately`;
-        instantText.textContent =
-          select.value === 'wav'
-            ? 'WAV is written directly from the decoded samples, so the file appears as fast as your disk can accept it. There is nothing to download and nothing to wait for.'
-            : 'The MP3 encoder is about 110 KB and loads on demand, so encoding starts within a moment of the click. There is no large converter download on this path.';
-      }
-    };
-
-    select?.addEventListener('change', sync);
-    sync();
-  }
-</script>

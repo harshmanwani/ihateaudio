@@ -29,7 +29,7 @@
 # CORS request and exempt — but that is their arrangement to change, not ours,
 # and no other page on the site gets anything back for taking the risk.
 #
-# Six rules because these paths share no prefix and _headers cannot group them.
+# One rule per path because these paths share no prefix and _headers cannot group them.
 # A seventh AI tool needs a seventh rule here, and will run single-threaded
 # until it gets one.
 /vocal-remover
@@ -53,6 +53,105 @@
   Cross-Origin-Embedder-Policy: require-corp
 
 /noise-remover
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+# The same six tools on the translated pages. Their slugs come from
+# src/i18n/glossary/<locale>.md; a renamed slug needs its rule renamed here,
+# and the site spec fails until it is.
+/es/quitar-voz-cancion
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/es/extraer-voz-cancion
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/es/separar-pistas
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/es/transcribir-audio
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/es/generador-de-subtitulos
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/es/quitar-ruido-de-fondo
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/pt-br/remover-voz-da-musica
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/pt-br/extrair-voz-da-musica
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/pt-br/separar-instrumentos
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/pt-br/transcrever-audio
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/pt-br/gerador-de-legendas
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/pt-br/remover-ruido
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/de/gesang-entfernen
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/de/gesang-extrahieren
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/de/instrumente-trennen
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/de/audio-in-text
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/de/untertitel-erstellen
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/de/hintergrundgeraeusche-entfernen
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/fr/supprimer-voix
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/fr/extraire-voix
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/fr/separer-pistes
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/fr/transcrire-audio
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/fr/generateur-sous-titres
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/fr/supprimer-bruit-de-fond
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
 

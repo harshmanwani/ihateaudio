@@ -1,9 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import { TOOLS, CATEGORIES } from '../../src/data/tools';
 import { FFMPEG_CORE_VERSION } from '../../src/lib/audio/ffmpeg-version';
+import { LOCALE_PATHS } from './locales';
 
 const STATIC_PAGES = ['/', '/loudness-targets', '/audio-formats', '/about', '/privacy', '/terms', '/support'];
-const ALL_PATHS = [...STATIC_PAGES, ...TOOLS.map((tool) => `/${tool.slug}`)];
+// English pages, then every translated home and tool page.
+const ALL_PATHS = [...STATIC_PAGES, ...TOOLS.map((tool) => `/${tool.slug}`), ...LOCALE_PATHS];
 
 /** Console errors that are environmental rather than our bugs. */
 function isIgnorableError(text: string): boolean {
@@ -88,6 +90,67 @@ test.describe('structured data', () => {
       expect(howTo.step.length).toBeGreaterThanOrEqual(3);
     });
   }
+});
+
+test.describe('languages', () => {
+  test('the agent catalog names each page action and its translated pages', async ({ request }) => {
+    const catalog = await (await request.get('/agent-tools.json')).json();
+    const withAction = catalog.tools.filter((tool: { action?: unknown }) => tool.action);
+    // 33 pages declare an agent action; losing the glob drops them all silently.
+    expect(withAction.length).toBeGreaterThan(30);
+    const trimmer = catalog.tools.find((tool: { slug: string }) => tool.slug === 'audio-trimmer');
+    expect(trimmer.localizedUrls.es).toBe('/es/cortar-audio');
+  });
+
+  test('English pages carry lang, hreflang and the strings island', async ({ page }) => {
+    await page.goto('/audio-trimmer');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute(
+      'href',
+      'https://ihateaudio.com/audio-trimmer'
+    );
+    await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveCount(1);
+
+    const island = JSON.parse((await page.locator('#i18n').textContent()) ?? '{}');
+    expect(island.locale).toBe('en');
+    expect(island.ui.shell.dropOne).toBe('Drop an audio file here');
+  });
+
+  test('the sitemap lists translated pages with their alternates', async ({ request }) => {
+    const xml = await (await request.get('/sitemap.xml')).text();
+    expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+    expect(xml).toContain('<loc>https://ihateaudio.com/es/cortar-audio</loc>');
+    expect(xml).toContain('hreflang="x-default" href="https://ihateaudio.com/audio-trimmer"');
+    expect(xml).toContain('hreflang="es" href="https://ihateaudio.com/es/cortar-audio"');
+  });
+
+  test('tools.json gives each translated URL', async ({ request }) => {
+    const index = await (await request.get('/tools.json')).json();
+    const trimmer = index.tools.find((t: { slug: string }) => t.slug === 'audio-trimmer');
+    expect(trimmer.localizedUrls.es).toBe('https://ihateaudio.com/es/cortar-audio');
+    for (const tool of index.tools) {
+      for (const [lang, href] of Object.entries(tool.localizedUrls ?? {})) {
+        expect(['es', 'pt-BR', 'de', 'fr']).toContain(lang);
+        expect(href as string).toMatch(/^https:\/\/ihateaudio\.com\/(es|pt-br|de|fr)\/[a-z0-9-]+$/);
+      }
+    }
+  });
+
+  test('llms.txt points to the other languages', async ({ request }) => {
+    const text = await (await request.get('/llms.txt')).text();
+    const xml = await (await request.get('/sitemap.xml')).text();
+    // Every translated home the site has, which Task 11 pins at all four.
+    const homes = [...xml.matchAll(/<loc>(https:\/\/ihateaudio\.com\/(?:es|pt-br|de|fr))<\/loc>/g)].map(
+      (m) => m[1]!
+    );
+    if (homes.length > 0) expect(text).toContain('## Other languages');
+    for (const home of homes) expect(text).toContain(home);
+  });
+
+  test('reference pages carry no hreflang', async ({ page }) => {
+    await page.goto('/loudness-targets');
+    await expect(page.locator('link[hreflang]')).toHaveCount(0);
+  });
 });
 
 test.describe('house style', () => {
@@ -607,6 +670,21 @@ test.describe('analytics', () => {
       expect(block, `/${tool.slug} needs its own rule in _headers`).toBeTruthy();
       expect(block).toContain('Cross-Origin-Opener-Policy: same-origin');
       expect(block).toContain('Cross-Origin-Embedder-Policy: require-corp');
+    }
+
+    // Every translated path of an AI tool needs its own rule too: /es/… is a
+    // different path, and _headers matches paths, not pages.
+    const index = await (await request.get('/tools.json')).json();
+    for (const entry of index.tools as { slug: string; localizedUrls?: Record<string, string> }[]) {
+      if (!ai.some((tool) => tool.slug === entry.slug)) continue;
+      for (const href of Object.values(entry.localizedUrls ?? {})) {
+        const path = new URL(href).pathname;
+        const block = rule(path);
+        expect(block, `${path} needs its own rule in _headers`).toContain(
+          'Cross-Origin-Opener-Policy: same-origin'
+        );
+        expect(block).toContain('Cross-Origin-Embedder-Policy: require-corp');
+      }
     }
 
     /**

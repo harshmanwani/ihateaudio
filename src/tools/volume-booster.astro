@@ -1,0 +1,454 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './volume-booster.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('volume-booster');
+---
+
+<ToolShell tool={tool}>
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.title}</span>
+      <span class="hint">{strings.titleHint}</span>
+    </div>
+
+    {/*
+      Headroom, drawn.
+
+      "+6 dB" is a number with no consequence attached until you know what the
+      file already peaked at, which is exactly the thing nobody checks before
+      pressing go. Two bars against one scale answer it in a glance: where the
+      audio sits now, where the setting will put it, and whether that lands past
+      the ceiling. The shaded strip on the right is the part no format can store.
+    */}
+    <div class="meter controls__full" data-meter-panel>
+      <canvas class="meter__canvas" data-meter aria-hidden="true"></canvas>
+    </div>
+
+    <div class="field controls__full">
+      <span class="label" id="vb-mode-label">{strings.method}</span>
+      <div class="seg" role="group" aria-labelledby="vb-mode-label">
+        <button type="button" class="seg__btn" data-mode="boost" aria-pressed="true">
+          {strings.modeBoost}
+        </button>
+        <button type="button" class="seg__btn" data-mode="normalize" aria-pressed="false">
+          {strings.modeNormalize}
+        </button>
+      </div>
+    </div>
+
+    <div class="field" data-panel="boost">
+      <label class="label" for="vb-gain">
+        {strings.boost} <span class="label__value" data-out="gain">+6.0 dB</span>
+      </label>
+      <div class="slider-row">
+        <input
+          class="slider"
+          id="vb-gain"
+          data-control="gain"
+          type="range"
+          min="-20"
+          max="30"
+          step="0.5"
+          value="6"
+        />
+        <input
+          class="num"
+          data-control="gain-num"
+          type="number"
+          min="-20"
+          max="30"
+          step="0.5"
+          value="6"
+          aria-label={strings.boostAria}
+        />
+      </div>
+      <span class="hint">{strings.boostHint}</span>
+    </div>
+
+    <div class="field" data-panel="normalize" hidden>
+      <label class="label" for="vb-target">
+        {strings.targetPeak} <span class="label__value" data-out="target">−1.0 dBFS</span>
+      </label>
+      <div class="slider-row">
+        <input
+          class="slider"
+          id="vb-target"
+          data-control="target"
+          type="range"
+          min="-12"
+          max="0"
+          step="0.1"
+          value="-1"
+        />
+        <input
+          class="num"
+          data-control="target-num"
+          type="number"
+          min="-12"
+          max="0"
+          step="0.1"
+          value="-1"
+          aria-label={strings.targetAria}
+        />
+      </div>
+      <span class="hint">{strings.targetHint}</span>
+    </div>
+
+    <div class="controls__full">
+      <div class="note note--info">
+        <div class="note__body">
+          <div class="note__title">{strings.thisFile}</div>
+          <div data-readout>{strings.measuring}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls__full" data-clip hidden>
+      <div class="note note--warn" role="status">
+        <div class="note__body">
+          <div class="note__title">{strings.clipTitle}</div>
+          <div data-clip-detail></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</ToolShell>
+
+<style>
+  .meter {
+    padding: var(--s4);
+    border-radius: var(--r-md);
+    background: var(--stage-2, var(--surface));
+  }
+
+  .meter__canvas {
+    width: 100%;
+    height: 152px;
+    display: block;
+  }
+
+  @media (max-width: 560px) {
+    .meter__canvas {
+      height: 136px;
+    }
+  }
+</style>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { toolText } from '../lib/i18n';
+  import { applyGain, normalizePeak, rmsOf, toDecibels } from '../lib/audio/dsp';
+  import { peakDb } from '../lib/audio/analysis';
+  import { db } from '../lib/format';
+  import { panelColors, panelContext } from '../lib/canvas';
+
+  type Mode = 'boost' | 'normalize';
+
+  let mode: Mode = 'boost';
+  /** Peak of the loaded file, in dBFS. Measured once per file. */
+  let sourcePeak = -Infinity;
+  /** Average level of the loaded file, in dBFS. Also measured once. */
+  let sourceRms = -Infinity;
+
+  /**
+   * The headroom meter.
+   *
+   * Two bars on one dBFS scale: the file as it stands, and the file as the current
+   * setting would leave it. Each bar is solid up to its average level and pale from
+   * there to its peak, because that gap is the reason a quiet-sounding file can
+   * still have no room left — the average is where the loudness lives, the peak is
+   * what decides whether it fits.
+   */
+  const METER_MIN = -60;
+  const METER_MAX = 12;
+
+  function drawMeter(
+    panel: HTMLElement,
+    canvas: HTMLCanvasElement,
+    afterPeak: number,
+    afterRms: number
+  ): void {
+    const cssWidth = canvas.clientWidth;
+    const cssHeight = canvas.clientHeight;
+    if (cssWidth < 1 || cssHeight < 1) return;
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const width = Math.round(cssWidth * dpr);
+    const height = Math.round(cssHeight * dpr);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+
+    const context = panelContext(canvas);
+    if (!context) return;
+    context.clearRect(0, 0, width, height);
+
+    const { ink, hue, danger: raw } = panelColors(panel);
+    // The danger token is tuned for light backgrounds; on the dark stage it needs
+    // lifting or it reads as brown.
+    const alarm = `color-mix(in oklch, ${raw} 62%, white)`;
+
+    const padL = 52 * dpr;
+    const padR = 12 * dpr;
+    const padT = 10 * dpr;
+    const padB = 26 * dpr;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+
+    const x = (dB: number) =>
+      padL +
+      ((Math.max(METER_MIN, Math.min(METER_MAX, dB)) - METER_MIN) / (METER_MAX - METER_MIN)) *
+        plotW;
+
+    context.font = `${10 * dpr}px system-ui, sans-serif`;
+    context.textBaseline = 'middle';
+
+    // Everything to the right of zero is level the file cannot hold.
+    context.fillStyle = `color-mix(in oklch, ${alarm} 9%, transparent)`;
+    context.fillRect(x(0), padT, x(METER_MAX) - x(0), plotH);
+
+    for (const tick of [-60, -48, -36, -24, -18, -12, -6, 0, 6, 12]) {
+      context.strokeStyle = `color-mix(in oklch, ${tick === 0 ? alarm : ink} ${tick === 0 ? 60 : 9}%, transparent)`;
+      context.lineWidth = (tick === 0 ? 1.5 : 1) * dpr;
+      context.beginPath();
+      context.moveTo(x(tick), padT);
+      context.lineTo(x(tick), padT + plotH);
+      context.stroke();
+
+      context.fillStyle = `color-mix(in oklch, ${ink} ${tick === 0 ? 62 : 38}%, transparent)`;
+      context.textAlign = 'center';
+      context.fillText(String(tick), x(tick), height - 10 * dpr);
+    }
+
+    const rowH = 30 * dpr;
+    const rowGap = 14 * dpr;
+    const top = padT + (plotH - rowH * 2 - rowGap) / 2;
+
+    const bar = (
+      index: number,
+      title: string,
+      peak: number,
+      average: number,
+      accent: string
+    ): void => {
+      const y = top + index * (rowH + rowGap);
+
+      context.fillStyle = `color-mix(in oklch, ${ink} 60%, transparent)`;
+      context.textAlign = 'right';
+      context.fillText(title, padL - 8 * dpr, y + rowH / 2);
+
+      context.fillStyle = `color-mix(in oklch, ${ink} 6%, transparent)`;
+      context.fillRect(padL, y, plotW, rowH);
+
+      if (!Number.isFinite(peak)) {
+        context.fillStyle = `color-mix(in oklch, ${ink} 34%, transparent)`;
+        context.textAlign = 'left';
+        context.fillText(toolText('silence'), padL + 8 * dpr, y + rowH / 2);
+        return;
+      }
+
+      const clipped = Math.min(peak, 0);
+
+      // Peak body, up to the ceiling.
+      context.fillStyle = `color-mix(in oklch, ${accent} 28%, transparent)`;
+      context.fillRect(padL, y, x(clipped) - padL, rowH);
+
+      // Average level, solid, because this is what the ear reports as loudness.
+      if (Number.isFinite(average)) {
+        context.fillStyle = `color-mix(in oklch, ${accent} 72%, transparent)`;
+        context.fillRect(padL, y, Math.max(0, x(Math.min(average, 0)) - padL), rowH);
+      }
+
+      // Anything past zero, in the colour of the thing it will do.
+      if (peak > 0.05) {
+        context.fillStyle = alarm;
+        context.fillRect(x(0), y, x(peak) - x(0), rowH);
+      }
+
+      context.fillStyle = peak > 0.05 ? alarm : accent;
+      context.fillRect(x(peak) - 1.5 * dpr, y - 2 * dpr, 3 * dpr, rowH + 4 * dpr);
+
+      const label = `${peak < 0 ? '−' : '+'}${Math.abs(peak).toFixed(1)}`;
+      context.textAlign = x(peak) > padL + plotW * 0.7 ? 'right' : 'left';
+      context.fillStyle = `color-mix(in oklch, ${ink} 85%, transparent)`;
+      context.fillText(
+        label,
+        x(peak) + (context.textAlign === 'right' ? -8 : 8) * dpr,
+        y + rowH / 2
+      );
+    };
+
+    bar(0, toolText('meterNow'), sourcePeak, sourceRms, ink);
+    bar(1, toolText('meterAfter'), afterPeak, afterRms, hue);
+  }
+
+  /** Levels read better with a real minus sign than a hyphen. */
+  function level(value: number): string {
+    if (!Number.isFinite(value)) return toolText('silence');
+    return `${value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)} dBFS`;
+  }
+
+  const tool = createTool({
+    suffix: toolText('suffix'),
+    defaultFormat: 'mp3',
+
+    agent: {
+      name: 'set_volume',
+      description:
+        'Set how the level changes: boost by a fixed number of decibels, or normalize the loudest peak to a target. The headroom meter, the clipping warning and the preview update at once; nothing is saved.',
+      params: [
+        {
+          key: 'method',
+          description:
+            '"boost" adds a fixed gain to everything; "normalize" measures the loudest sample and moves it exactly to the target peak, so it can never clip.',
+          type: 'string',
+          enum: ['boost', 'normalize'],
+          apply: (value, runtime) =>
+            runtime.root.querySelector<HTMLButtonElement>(`[data-mode="${value}"]`)?.click(),
+        },
+        {
+          key: 'gainDb',
+          control: 'gain',
+          description: 'Boost in decibels for the boost method. -20 to 30; +6 doubles the waveform, +20 multiplies it by ten.',
+          type: 'number',
+          min: -20,
+          max: 30,
+        },
+        {
+          key: 'targetPeakDbfs',
+          control: 'target',
+          description: 'Target peak in dBFS for the normalize method. -12 to 0; -1 leaves room for the encoder.',
+          type: 'number',
+          min: -12,
+          max: 0,
+        },
+      ],
+    },
+
+    onReady(ctx, runtime) {
+      const root = runtime.root;
+      sourcePeak = peakDb(ctx.buffer);
+      sourceRms = toDecibels(rmsOf(ctx.buffer));
+
+      const readout = root.querySelector<HTMLElement>('[data-readout]');
+      const clip = root.querySelector<HTMLElement>('[data-clip]');
+      const clipDetail = root.querySelector<HTMLElement>('[data-clip-detail]');
+      const meterPanel = root.querySelector<HTMLElement>('[data-meter-panel]');
+      const meterCanvas = root.querySelector<HTMLCanvasElement>('[data-meter]');
+
+      if (readout) {
+        readout.textContent = Number.isFinite(sourcePeak)
+          ? toolText('readout', {
+              level: level(sourcePeak),
+              headroom: Math.max(0, -sourcePeak).toFixed(1),
+            })
+          : toolText('noSignal');
+      }
+
+      const refreshWarning = (): void => {
+        const gain = runtime.value('gain', 0);
+        const after = sourcePeak + gain;
+        const clips = mode === 'boost' && Number.isFinite(sourcePeak) && after > 0.05;
+
+        if (meterPanel && meterCanvas) {
+          // Normalizing moves the peak to the target exactly, so the gain it
+          // applies is the distance between them — and the meter can show why the
+          // result never reaches the clip strip.
+          const applied =
+            mode === 'normalize' ? runtime.value('target', -1) - sourcePeak : gain;
+          drawMeter(meterPanel, meterCanvas, sourcePeak + applied, sourceRms + applied);
+        }
+
+        if (clip) clip.hidden = !clips;
+        if (clips && clipDetail) {
+          clipDetail.textContent = toolText('clipDetail', {
+            gain: db(gain),
+            level: level(after),
+            over: after.toFixed(1),
+            safe: db(-sourcePeak),
+          });
+        }
+      };
+
+      /** Slider and number input stay in step; the slider is authoritative. */
+      const pair = (name: string, format: (value: number) => string): void => {
+        const slider = root.querySelector<HTMLInputElement>(`[data-control="${name}"]`);
+        const num = root.querySelector<HTMLInputElement>(`[data-control="${name}-num"]`);
+        const out = root.querySelector<HTMLElement>(`[data-out="${name}"]`);
+        if (!slider) return;
+
+        const paint = (): void => {
+          if (out) out.textContent = format(Number(slider.value));
+          refreshWarning();
+        };
+
+        const commit = (): void => runtime.refreshPreview();
+
+        slider.addEventListener('input', () => {
+          if (num) num.value = slider.value;
+          paint();
+        });
+        slider.addEventListener('change', commit);
+
+        num?.addEventListener('input', () => {
+          slider.value = num.value;
+          paint();
+        });
+        num?.addEventListener('change', commit);
+
+        paint();
+      };
+
+      pair('gain', (value) => db(value));
+      pair('target', (value) => level(value));
+
+      const panels = root.querySelectorAll<HTMLElement>('[data-panel]');
+      const buttons = root.querySelectorAll<HTMLButtonElement>('[data-mode]');
+
+      buttons.forEach((button) => {
+        button.addEventListener('click', () => {
+          mode = button.dataset.mode === 'normalize' ? 'normalize' : 'boost';
+          buttons.forEach((other) => {
+            other.setAttribute('aria-pressed', String(other === button));
+          });
+          panels.forEach((panel) => {
+            panel.hidden = panel.dataset.panel !== mode;
+          });
+          refreshWarning();
+          runtime.refreshPreview();
+        });
+      });
+
+      // The canvas has no width until the workspace is on screen.
+      requestAnimationFrame(refreshWarning);
+      if (meterPanel) new ResizeObserver(refreshWarning).observe(meterPanel);
+
+      refreshWarning();
+    },
+
+    preview(ctx) {
+      return render(ctx.buffer);
+    },
+
+    process(ctx) {
+      return render(ctx.buffer);
+    },
+  });
+
+  function render(buffer: AudioBuffer): AudioBuffer {
+    if (mode === 'normalize') {
+      return normalizePeak(buffer, tool?.value('target', -1) ?? -1);
+    }
+    // applyGain hard-limits at the ceiling rather than wrapping, which is what
+    // the clipping warning is describing.
+    return applyGain(buffer, tool?.value('gain', 6) ?? 6);
+  }
+</script>

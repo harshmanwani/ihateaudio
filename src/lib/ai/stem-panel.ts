@@ -10,6 +10,8 @@ import { drawableColor, panelContext } from '../canvas';
 import { exportAudio } from '../audio/export';
 import { saveBlob } from '../files';
 import { timecode } from '../format';
+import { t } from '../i18n';
+import { shownMessage } from '../audio/errors';
 import { StemPlayer, type Stem } from './stem-player';
 
 export interface StemPanelOptions {
@@ -241,8 +243,8 @@ export class StemPanel {
       mute.className = 'stem__btn';
       mute.textContent = 'M';
       mute.setAttribute('aria-pressed', 'false');
-      mute.setAttribute('aria-label', `Mute ${stem.name}`);
-      mute.title = `Mute ${stem.name}`;
+      mute.setAttribute('aria-label', t('stemsRuntime.mute', { name: stem.name }));
+      mute.title = t('stemsRuntime.mute', { name: stem.name });
       mute.addEventListener('click', () => {
         this.player.setMuted(stem.id, !this.player.isMuted(stem.id));
       });
@@ -252,8 +254,8 @@ export class StemPanel {
       solo.className = 'stem__btn';
       solo.textContent = 'S';
       solo.setAttribute('aria-pressed', 'false');
-      solo.setAttribute('aria-label', `Solo ${stem.name}`);
-      solo.title = `Hear ${stem.name} on its own`;
+      solo.setAttribute('aria-label', t('stemsRuntime.solo', { name: stem.name }));
+      solo.title = t('stemsRuntime.hearAlone', { name: stem.name });
       solo.addEventListener('click', () => this.player.setSolo(stem.id));
 
       const level = document.createElement('input');
@@ -263,7 +265,7 @@ export class StemPanel {
       level.max = '1.5';
       level.step = '0.01';
       level.value = '1';
-      level.setAttribute('aria-label', `${stem.name} level`);
+      level.setAttribute('aria-label', t('stemsRuntime.level', { name: stem.name }));
       level.addEventListener('input', () => {
         this.player.setLevel(stem.id, Number(level.value));
       });
@@ -272,8 +274,8 @@ export class StemPanel {
       save.type = 'button';
       save.className = 'stem__btn stem__save';
       save.innerHTML = '&darr;';
-      save.setAttribute('aria-label', `Download ${stem.name}`);
-      save.title = `Download ${stem.name}`;
+      save.setAttribute('aria-label', t('stemsRuntime.download', { name: stem.name }));
+      save.title = t('stemsRuntime.download', { name: stem.name });
       save.addEventListener('click', () => void this.download(stem, save));
 
       controls.append(mute, solo, level, save);
@@ -476,7 +478,7 @@ export class StemPanel {
     if (this.playButton) {
       this.playButton.setAttribute(
         'aria-label',
-        state.playing ? 'Pause all stems' : 'Play all stems'
+        state.playing ? t('stemsRuntime.pauseAll') : t('stemsRuntime.playAll')
       );
       // The icon is swapped by class rather than re-rendered, so the button never
       // loses focus mid-playback.
@@ -530,7 +532,7 @@ export class StemPanel {
       saveBlob(blob, `${this.options.baseName}-${stem.id}.${extension}`);
     } catch (error) {
       this.options.onError?.(
-        error instanceof Error ? error.message : 'Could not encode that stem.'
+        shownMessage(error, 'stemEncode')
       );
     } finally {
       button.disabled = false;
@@ -547,7 +549,7 @@ export class StemPanel {
       saveBlob(blob, `${this.options.baseName}-mix.${extension}`);
     } catch (error) {
       this.options.onError?.(
-        error instanceof Error ? error.message : 'Could not mix those stems down.'
+        shownMessage(error, 'stemMix')
       );
     } finally {
       button.disabled = false;

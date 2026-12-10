@@ -1,8 +1,8 @@
 ---
 import ToolPage from '../layouts/ToolPage.astro';
-import ToolShell from '../components/ToolShell.astro';
+import M4aConverter from '../tools/m4a-converter.astro';
+import { en } from '../tools/m4a-converter.strings';
 import { getTool } from '../data/tools';
-import ConversionPanel from '../components/ConversionPanel.astro';
 
 const tool = getTool('m4a-converter');
 
@@ -45,41 +45,8 @@ const faq = [
 ];
 ---
 
-<ToolPage slug={tool.slug} steps={steps} faq={faq}>
-  <ToolShell tool={tool} action="Convert to M4A">
-    <ConversionPanel
-      hint="AAC holds up better than MP3 at the same bitrate, so 128 kbps here is roughly equivalent to 160–192 kbps of MP3."
-    />
-
-    <div class="controls">
-      <div class="controls__head">
-        <span class="controls__title">AAC output</span>
-        <span class="hint">Set the bitrate in the export bar below.</span>
-      </div>
-
-      <div class="controls__full">
-        <div class="note note--info">
-          <div class="note__body">
-            <div class="note__title">One download, then it is fast</div>
-            <div>
-              Browsers can decode AAC but none of them can encode it, so the
-              first M4A you make loads a converter of about 31 MB from this
-              site. Your audio still never leaves the tab. Afterwards the
-              converter stays in memory and further exports start immediately.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="controls__full">
-        <p class="hint">
-          As a rule of thumb, AAC at one step below your usual MP3 bitrate sounds
-          about the same: 128 kbps here is comparable to a 192 kbps MP3, and
-          256 kbps matches what Apple Music streams.
-        </p>
-      </div>
-    </div>
-  </ToolShell>
+<ToolPage slug={tool.slug} steps={steps} faq={faq} toolStrings={en}>
+  <M4aConverter strings={en} />
 
   <Fragment slot="about">
     <h2>AAC was built to replace MP3, and technically it did</h2>
@@ -140,22 +107,3 @@ const faq = [
     </p>
   </Fragment>
 </ToolPage>
-
-<script>
-  import { createTool } from '../lib/tool';
-  import { wireConversionPanel } from '../lib/conversion';
-
-  createTool({
-    suffix: 'm4a',
-    onReady(_ctx, runtime) {
-      wireConversionPanel(runtime);
-    },
-    formats: ['m4a'],
-    defaultFormat: 'm4a',
-
-    // The AAC encode happens in the export step; the samples pass through as-is.
-    process(ctx) {
-      return ctx.buffer;
-    },
-  });
-</script>

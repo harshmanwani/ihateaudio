@@ -182,3 +182,32 @@ describe('toAudioError', () => {
     }
   });
 });
+
+describe('error copy by language', () => {
+  it('reads each code from the strings table, in English and in a fallback-free lookup', async () => {
+    const { en } = await import('../../src/i18n/ui/en');
+    const { errorCopy } = await import('../../src/lib/audio/errors');
+    for (const code of Object.keys(en.errors.codes)) {
+      const copy = errorCopy(audioError(code as never), en);
+      expect(copy.message, code).toBe(en.errors.codes[code as keyof typeof en.errors.codes].message);
+      expect(copy.fix, code).toBe(en.errors.codes[code as keyof typeof en.errors.codes].fix);
+    }
+  });
+
+  it('keeps the English text on the error itself, for logs and agents', () => {
+    expect(audioError('too-large').message).toBe('That file is too large for this device.');
+  });
+
+  it('translates a keyed fix and fills its values', async () => {
+    const { errorCopy } = await import('../../src/lib/audio/errors');
+    const table = {
+      errors: {
+        codes: { 'encode-failed': { message: 'Fallo', fix: 'Otro formato' } },
+        fixes: { overBudget: 'No cabe en {size}.' },
+      },
+    };
+    const err = audioError('encode-failed', { key: 'overBudget', params: { size: '8 MB' } });
+    expect(err.fix).toBe('This would not come in under 8 MB at these settings. Lower the bitrate or pick a smaller format.');
+    expect(errorCopy(err, table as never)).toEqual({ message: 'Fallo', fix: 'No cabe en 8 MB.' });
+  });
+});

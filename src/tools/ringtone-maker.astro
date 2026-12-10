@@ -1,0 +1,314 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './ringtone-maker.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('ringtone-maker');
+---
+
+<ToolShell tool={tool} selection action={strings.action}>
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.title}</span>
+      <span class="hint">{strings.selectionHint}</span>
+    </div>
+
+    <div class="field">
+      <label class="label" for="ring-start">{strings.start}</label>
+      <input
+        class="input tnum"
+        id="ring-start"
+        data-control="start"
+        type="text"
+        inputmode="decimal"
+        placeholder="0:00.00"
+        autocomplete="off"
+        spellcheck="false"
+      />
+    </div>
+
+    <div class="field">
+      <label class="label" for="ring-end">{strings.end}</label>
+      <input
+        class="input tnum"
+        id="ring-end"
+        data-control="end"
+        type="text"
+        inputmode="decimal"
+        placeholder="0:00.00"
+        autocomplete="off"
+        spellcheck="false"
+      />
+    </div>
+
+    <div class="field">
+      <span class="label">
+        {strings.length} <span class="label__value tnum" data-out="length">0:00.00</span>
+      </span>
+      <span class="hint">{strings.lengthHint}</span>
+    </div>
+
+    <div class="field controls__full">
+      <label class="switch">
+        <input type="checkbox" data-control="fadeout" />
+        <span>{strings.fadeOut}</span>
+      </label>
+    </div>
+
+    <div class="field controls__full" data-fade-field hidden>
+      <label class="label" for="ring-fade">
+        {strings.fadeLength} <span class="label__value" data-out="fade">2.0 s</span>
+      </label>
+      <div class="slider-row">
+        <input
+          class="slider"
+          id="ring-fade"
+          data-control="fade"
+          type="range"
+          min="0.2"
+          max="10"
+          step="0.1"
+          value="2"
+        />
+        <input
+          class="num"
+          data-control="fade-num"
+          type="number"
+          min="0.2"
+          max="10"
+          step="0.1"
+          value="2"
+          aria-label={strings.fadeLengthAria}
+        />
+      </div>
+    </div>
+
+    <div class="note note--warn controls__full" data-limit-note hidden>
+      <div class="note__body">
+        <div class="note__title">{strings.limitTitle}</div>
+        <div>{strings.limitBody}</div>
+      </div>
+    </div>
+
+    <div class="note note--info controls__full">
+      <div class="note__body">{strings.encoderNote}</div>
+    </div>
+  </div>
+</ToolShell>
+
+<section class="card" data-install hidden aria-labelledby="install-heading">
+  <div class="prose">
+    <h2 id="install-heading" style="font-size: var(--t-h3)">{strings.installHeading}</h2>
+
+    <div class="note note--warn">
+      <div class="note__body">{strings.installWarn}</div>
+    </div>
+
+    <h3>{strings.macHeading}</h3>
+    <ol>
+      {strings.macSteps.map((step) => <li>{step}</li>)}
+    </ol>
+
+    <h3>{strings.windowsHeading}</h3>
+    <ol>
+      {strings.windowsSteps.map((step) => <li>{step}</li>)}
+    </ol>
+
+    <h3>{strings.phoneHeading}</h3>
+    <ol>
+      {strings.phoneSteps.map((step) => <li>{step}</li>)}
+    </ol>
+
+    <p class="hint">{strings.renameHint}</p>
+  </div>
+</section>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { toolText } from '../lib/i18n';
+  import { slice, applyFade } from '../lib/audio/dsp';
+  import { timecode, parseTimecode } from '../lib/format';
+
+  /** iOS silently ignores any tone longer than this. */
+  const LIMIT = 30;
+
+  const tool = createTool({
+    suffix: toolText('suffix'),
+    selection: true,
+    formats: ['m4r'],
+    defaultFormat: 'm4r',
+    agent: {
+      name: 'set_ringtone',
+      description:
+        'Choose the part of the track that becomes the iPhone ringtone: the start and end of the selection in seconds, and whether to fade out at the end and for how long. The selection is capped at 30 seconds because iOS will not list a longer tone; a longer span keeps its start and is trimmed at the end. The handles, the length readout and the fade field update at once; nothing is saved until export_download is called.',
+      params: [
+        {
+          key: 'startSec',
+          description: 'Selection start, in seconds from the start of the file.',
+          type: 'number',
+          min: 0,
+          apply: (value, runtime) =>
+            runtime.setSelection({ start: Number(value), end: runtime.getSelection().end }),
+        },
+        {
+          key: 'endSec',
+          description: 'Selection end, in seconds from the start of the file.',
+          type: 'number',
+          min: 0,
+          apply: (value, runtime) =>
+            runtime.setSelection({ start: runtime.getSelection().start, end: Number(value) }),
+        },
+        {
+          key: 'fadeOut',
+          control: 'fadeout',
+          description: 'Fade out at the end of the clip, so an arbitrary cut point sounds deliberate.',
+          type: 'boolean',
+        },
+        {
+          key: 'fadeSec',
+          control: 'fade',
+          description: 'Fade-out length in seconds, used when fadeOut is on. 0.2 to 10; 2 is enough for most clips.',
+          type: 'number',
+          min: 0.2,
+          max: 10,
+        },
+      ],
+    },
+
+    onReady(_ctx, runtime) {
+      const root = runtime.root;
+      const startInput = root.querySelector<HTMLInputElement>('[data-control="start"]');
+      const endInput = root.querySelector<HTMLInputElement>('[data-control="end"]');
+      const lengthOut = root.querySelector<HTMLElement>('[data-out="length"]');
+      const limitNote = root.querySelector<HTMLElement>('[data-limit-note]');
+      const install = document.querySelector<HTMLElement>('[data-install]');
+
+      if (install) install.hidden = true;
+
+      // Re-entrancy guard: clamping the selection dispatches selectionchange,
+      // which would call this handler again.
+      let clamping = false;
+      let clamped = false;
+
+      const sync = (): void => {
+        const selection = runtime.getSelection();
+        if (startInput && document.activeElement !== startInput) {
+          startInput.value = timecode(selection.start);
+        }
+        if (endInput && document.activeElement !== endInput) {
+          endInput.value = timecode(selection.end);
+        }
+        if (lengthOut) {
+          lengthOut.textContent = timecode(selection.end - selection.start);
+        }
+      };
+
+      const enforce = (): void => {
+        if (clamping) return;
+        const selection = runtime.getSelection();
+        const span = selection.end - selection.start;
+
+        if (span > LIMIT + 0.005) {
+          clamping = true;
+          runtime.setSelection({
+            start: selection.start,
+            end: selection.start + LIMIT,
+          });
+          clamping = false;
+          clamped = true;
+        } else if (span < LIMIT - 0.02) {
+          clamped = false;
+        }
+
+        if (limitNote) limitNote.hidden = !clamped;
+        sync();
+      };
+
+      root.addEventListener('selectionchange', enforce);
+      enforce();
+
+      const commit = (): void => {
+        const start = parseTimecode(startInput?.value ?? '');
+        const end = parseTimecode(endInput?.value ?? '');
+        const current = runtime.getSelection();
+        runtime.setSelection({
+          start: start ?? current.start,
+          end: end ?? current.end,
+        });
+        sync();
+      };
+
+      for (const input of [startInput, endInput]) {
+        input?.addEventListener('change', commit);
+        input?.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+          }
+        });
+      }
+
+      const fadeSwitch = root.querySelector<HTMLInputElement>('[data-control="fadeout"]');
+      const fadeField = root.querySelector<HTMLElement>('[data-fade-field]');
+      const fadeSlider = root.querySelector<HTMLInputElement>('[data-control="fade"]');
+      const fadeNum = root.querySelector<HTMLInputElement>('[data-control="fade-num"]');
+      const fadeOut = root.querySelector<HTMLElement>('[data-out="fade"]');
+
+      const paintFade = (): void => {
+        if (!fadeSlider) return;
+        const min = Number(fadeSlider.min);
+        const max = Number(fadeSlider.max);
+        const value = Number(fadeSlider.value);
+        fadeSlider.style.setProperty('--pct', `${((value - min) / (max - min)) * 100}%`);
+        if (fadeOut) fadeOut.textContent = `${value.toFixed(1)} s`;
+      };
+
+      fadeSlider?.addEventListener('input', () => {
+        if (fadeNum) fadeNum.value = fadeSlider.value;
+        paintFade();
+      });
+      fadeNum?.addEventListener('input', () => {
+        if (fadeSlider) fadeSlider.value = fadeNum.value;
+        paintFade();
+      });
+      fadeSwitch?.addEventListener('change', () => {
+        if (fadeField) fadeField.hidden = !fadeSwitch.checked;
+      });
+      paintFade();
+      if (fadeField && fadeSwitch) fadeField.hidden = !fadeSwitch.checked;
+    },
+
+    process(ctx) {
+      const { buffer, selection } = ctx;
+      const end = Math.min(selection.end, selection.start + LIMIT);
+      const clip = slice(buffer, selection.start, end);
+
+      // A 20 ms edge fade is inaudible as a fade but removes the click a cut
+      // mid-waveform would otherwise produce.
+      const fadeOut = tool?.flag('fadeout')
+        ? Math.min(Math.max(tool.value('fade', 2), 0.2), clip.duration)
+        : 0.02;
+
+      return applyFade(clip, 0.02, fadeOut, 'exponential');
+    },
+  });
+
+  // The install steps are only useful once a file exists. markReady() re-adds
+  // btn--ready after every successful export, which is the precise moment.
+  const downloadBtn = document.querySelector<HTMLButtonElement>('[data-download]');
+  const installPanel = document.querySelector<HTMLElement>('[data-install]');
+  if (downloadBtn && installPanel) {
+    new MutationObserver(() => {
+      if (downloadBtn.classList.contains('btn--ready')) installPanel.hidden = false;
+    }).observe(downloadBtn, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  document.querySelector<HTMLButtonElement>('[data-reset]')?.addEventListener('click', () => {
+    if (installPanel) installPanel.hidden = true;
+  });
+</script>

@@ -1,0 +1,690 @@
+---
+import Icon from '../components/Icon.astro';
+import { getTool, relatedTools } from '../data/tools';
+import { localeOf } from '../i18n/locales';
+import { strings as shared } from '../i18n/ui';
+import { localePath, localizeTool } from '../i18n/routes';
+import type { Ui } from './voice-recorder.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const locale = localeOf(Astro.url.pathname);
+const s = shared(locale);
+const tool = getTool('voice-recorder');
+const chain = relatedTools(tool.slug)
+  .slice(0, 3)
+  .map((next) => localizeTool(next, locale));
+---
+
+<div class="tool">
+  <div class="note note--error" role="alert" data-error hidden>
+    <div class="note__body">
+      <div class="note__title" data-error-title></div>
+      <div data-error-body></div>
+    </div>
+  </div>
+
+  <div class="stage" data-live-stage>
+    <div
+      style="display:flex; flex-direction:column; align-items:center; gap:var(--s4); padding:var(--s10) var(--s5)"
+    >
+      <div
+        class="tnum"
+        data-elapsed
+        style="font-size:var(--t-display); font-weight:700; line-height:1; letter-spacing:-0.03em; color:var(--stage-ink)"
+      >
+        0:00.00
+      </div>
+
+      <div style="width:100%; max-width:420px">
+        <div class="progress__track">
+          <div class="progress__bar" data-level style="width:0%"></div>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:var(--s3); align-items:baseline">
+        <span class="hint" data-state aria-live="polite" style="color:var(--stage-ink-2)">
+          {strings.stateIdle}
+        </span>
+        <span class="hint tnum" data-level-db style="color:var(--stage-ink-2)"></span>
+      </div>
+    </div>
+  </div>
+
+  <div
+    class="card"
+    style="display:flex; flex-direction:column; align-items:center; gap:var(--s4)"
+  >
+    <div style="display:flex; gap:var(--s3); flex-wrap:wrap; justify-content:center">
+      <button type="button" class="btn btn--solid btn--lg" data-mic>
+        <Icon name="microphone" size={18} />
+        {strings.startRecording}
+      </button>
+
+      <button type="button" class="btn btn--quiet btn--lg" data-pause hidden>
+        <Icon name="pause" size={18} weight="fill" />
+        <span data-pause-label>{strings.pause}</span>
+      </button>
+
+      <button type="button" class="btn btn--danger btn--lg" data-stop hidden>
+        <Icon name="stop" size={18} weight="fill" />
+        {strings.stop}
+      </button>
+    </div>
+
+    <p class="privacy">
+      <Icon name="shield-check" size={15} />
+      {s.site.privacyLine}
+    </p>
+  </div>
+
+  <div class="tool" data-result hidden>
+    <div class="filebar">
+      <Icon name="file-audio" size={22} class="filebar__icon" />
+      <div class="filebar__text">
+        <div class="filebar__name" data-rec-name></div>
+        <div class="filebar__meta" data-rec-meta></div>
+      </div>
+      <button type="button" class="btn btn--ghost btn--sm" data-discard>
+        <Icon name="x" size={16} />
+        <span class="visually-hidden">{strings.discardAria}</span>
+        <span aria-hidden="true">{strings.discard}</span>
+      </button>
+    </div>
+
+    <div class="note note--warn" data-decode-note hidden>
+      <div class="note__body">
+        <div class="note__title">{strings.decodeTitle}</div>
+        <div>{strings.decodeBody}</div>
+      </div>
+    </div>
+
+    <div class="stage" data-playback>
+      <div class="stage__canvas-wrap" data-canvas-wrap>
+        <canvas data-canvas aria-label={strings.waveformAria} role="img"></canvas>
+        <div class="stage__playhead" data-playhead></div>
+      </div>
+
+      <div class="transport">
+        <button
+          type="button"
+          class="transport__btn"
+          data-play
+          aria-label={strings.play}
+          aria-pressed="false"
+        >
+          <span data-icon-play style="display:flex">
+            <Icon name="play" size={18} weight="fill" />
+          </span>
+          <span data-icon-pause style="display:none">
+            <Icon name="pause" size={18} weight="fill" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="transport__btn"
+          data-skip-start
+          aria-label={strings.jumpToStart}
+        >
+          <Icon name="skip-back" size={16} weight="fill" />
+        </button>
+
+        <div class="transport__time tnum" data-time>0:00.00 <span>/ 0:00.00</span></div>
+        <div class="transport__spacer"></div>
+      </div>
+    </div>
+
+    <div class="export">
+      <div class="field export__field">
+        <label class="label" for="rec-format">{strings.format}</label>
+        <select class="select" id="rec-format" data-rec-format>
+          <option value="original">{strings.formatOriginal}</option>
+          <option value="mp3">MP3</option>
+          <option value="wav">WAV</option>
+        </select>
+      </div>
+
+      <div class="field export__field" data-rec-quality-field hidden>
+        <label class="label" for="rec-quality">{strings.quality}</label>
+        <select class="select" id="rec-quality" data-rec-quality>
+          <option value="96">96 kbps</option>
+          <option value="128">128 kbps</option>
+          <option value="192" selected>192 kbps</option>
+          <option value="256">256 kbps</option>
+        </select>
+      </div>
+
+      <div class="export__spacer"></div>
+      <div class="export__size tnum" data-rec-size></div>
+
+      <button type="button" class="btn btn--solid btn--lg" data-rec-download>
+        <Icon name="download-simple" size={18} />
+        {strings.download}
+      </button>
+    </div>
+
+    {
+      chain.length > 0 && (
+        <div class="chain">
+          <span class="chain__label">{strings.chainLabel}</span>
+          <div class="chain__links">
+            {chain.map((next) => (
+              <a class="btn btn--quiet btn--sm" href={localePath(locale, next.slug)} data-hand-off>
+                {next.name}
+                <Icon name="arrow-right" size={14} />
+              </a>
+            ))}
+          </div>
+        </div>
+      )
+    }
+  </div>
+</div>
+
+<script>
+  import { decodeFile, getAudioContext, resumeAudioContext } from '../lib/audio/decode';
+  import { Player } from '../lib/audio/player';
+  import { Waveform } from '../lib/audio/waveform';
+  import { exportAudio } from '../lib/audio/export';
+  import { saveBlob, stashForNextTool } from '../lib/files';
+  import { timecode, duration as fmtDuration, filesize } from '../lib/format';
+  import { toolText } from '../lib/i18n';
+
+  const root = document.querySelector<HTMLElement>('[data-result]')?.closest('.tool');
+
+  const el = {
+    error: document.querySelector<HTMLElement>('[data-error]'),
+    errorTitle: document.querySelector<HTMLElement>('[data-error-title]'),
+    errorBody: document.querySelector<HTMLElement>('[data-error-body]'),
+    liveStage: document.querySelector<HTMLElement>('[data-live-stage]'),
+    elapsed: document.querySelector<HTMLElement>('[data-elapsed]'),
+    level: document.querySelector<HTMLElement>('[data-level]'),
+    levelDb: document.querySelector<HTMLElement>('[data-level-db]'),
+    state: document.querySelector<HTMLElement>('[data-state]'),
+    mic: document.querySelector<HTMLButtonElement>('[data-mic]'),
+    pause: document.querySelector<HTMLButtonElement>('[data-pause]'),
+    pauseLabel: document.querySelector<HTMLElement>('[data-pause-label]'),
+    stop: document.querySelector<HTMLButtonElement>('[data-stop]'),
+    result: document.querySelector<HTMLElement>('[data-result]'),
+    recName: document.querySelector<HTMLElement>('[data-rec-name]'),
+    recMeta: document.querySelector<HTMLElement>('[data-rec-meta]'),
+    discard: document.querySelector<HTMLButtonElement>('[data-discard]'),
+    decodeNote: document.querySelector<HTMLElement>('[data-decode-note]'),
+    playback: document.querySelector<HTMLElement>('[data-playback]'),
+    canvas: document.querySelector<HTMLCanvasElement>('[data-canvas]'),
+    canvasWrap: document.querySelector<HTMLElement>('[data-canvas-wrap]'),
+    playhead: document.querySelector<HTMLElement>('[data-playhead]'),
+    play: document.querySelector<HTMLButtonElement>('[data-play]'),
+    skipStart: document.querySelector<HTMLButtonElement>('[data-skip-start]'),
+    time: document.querySelector<HTMLElement>('[data-time]'),
+    format: document.querySelector<HTMLSelectElement>('[data-rec-format]'),
+    qualityField: document.querySelector<HTMLElement>('[data-rec-quality-field]'),
+    quality: document.querySelector<HTMLSelectElement>('[data-rec-quality]'),
+    size: document.querySelector<HTMLElement>('[data-rec-size]'),
+    download: document.querySelector<HTMLButtonElement>('[data-rec-download]'),
+  };
+
+  let stream: MediaStream | null = null;
+  let recorder: MediaRecorder | null = null;
+  let analyser: AnalyserNode | null = null;
+  let micSource: MediaStreamAudioSourceNode | null = null;
+  // Explicitly backed by ArrayBuffer, not ArrayBufferLike: the Web Audio
+  // typings reject a view that could sit on a SharedArrayBuffer.
+  let levelData: Uint8Array<ArrayBuffer> | null = null;
+
+  let chunks: Blob[] = [];
+  let recordedBlob: Blob | null = null;
+  let recordedBuffer: AudioBuffer | null = null;
+  let baseName = 'recording';
+
+  let accumulatedMs = 0;
+  let segmentStart = 0;
+  let running = false;
+  let paused = false;
+  let raf = 0;
+
+  let player: Player | null = null;
+  let waveform: Waveform | null = null;
+
+  // ---------- messaging ----------
+
+  function showError(title: string, body: string): void {
+    if (el.errorTitle) el.errorTitle.textContent = title;
+    if (el.errorBody) el.errorBody.textContent = body;
+    if (el.error) el.error.hidden = false;
+  }
+
+  function clearError(): void {
+    if (el.error) el.error.hidden = true;
+  }
+
+  function setState(text: string): void {
+    if (el.state) el.state.textContent = text;
+  }
+
+  /** Every way getUserMedia can refuse, with the fix that matches it. */
+  function describeMicFailure(error: unknown): { title: string; body: string } {
+    const name = error instanceof DOMException ? error.name : '';
+
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+      return {
+        title: toolText('blockedTitle'),
+        body: toolText('blockedBody'),
+      };
+    }
+    if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+      return {
+        title: toolText('notFoundTitle'),
+        body: toolText('notFoundBody'),
+      };
+    }
+    if (name === 'NotReadableError' || name === 'AbortError') {
+      return {
+        title: toolText('inUseTitle'),
+        body: toolText('inUseBody'),
+      };
+    }
+    return {
+      title: toolText('failedTitle'),
+      body: toolText('failedBody'),
+    };
+  }
+
+  // ---------- level meter and timer ----------
+
+  function elapsedMs(): number {
+    if (!running || paused) return accumulatedMs;
+    return accumulatedMs + (performance.now() - segmentStart);
+  }
+
+  function tick(): void {
+    if (el.elapsed) el.elapsed.textContent = timecode(elapsedMs() / 1000);
+
+    if (analyser && levelData && !paused) {
+      analyser.getByteTimeDomainData(levelData);
+      let sum = 0;
+      for (let i = 0; i < levelData.length; i += 1) {
+        const centred = (levelData[i] - 128) / 128;
+        sum += centred * centred;
+      }
+      const rms = Math.sqrt(sum / levelData.length);
+      const db = rms > 0 ? 20 * Math.log10(rms) : -100;
+      // -60 dBFS to 0 across the bar: below that is room noise, not signal.
+      const pct = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
+      if (el.level) el.level.style.width = `${pct}%`;
+      if (el.levelDb) el.levelDb.textContent = db > -99 ? `${Math.round(db)} dBFS` : '';
+    }
+
+    raf = requestAnimationFrame(tick);
+  }
+
+  function stopTicking(): void {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    if (el.level) el.level.style.width = '0%';
+    if (el.levelDb) el.levelDb.textContent = '';
+  }
+
+  // ---------- recording ----------
+
+  function pickMimeType(): string {
+    const candidates = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/ogg;codecs=opus',
+      'audio/mp4;codecs=mp4a.40.2',
+      'audio/mp4',
+    ];
+    for (const candidate of candidates) {
+      if (MediaRecorder.isTypeSupported(candidate)) return candidate;
+    }
+    return '';
+  }
+
+  function extensionFor(mime: string): string {
+    if (mime.includes('webm')) return 'webm';
+    if (mime.includes('ogg')) return 'ogg';
+    if (mime.includes('mp4') || mime.includes('m4a') || mime.includes('aac')) return 'm4a';
+    return 'bin';
+  }
+
+  function timestamp(): string {
+    const now = new Date();
+    const pad = (value: number): string => String(value).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  }
+
+  async function startRecording(): Promise<void> {
+    clearError();
+
+    if (!window.isSecureContext) {
+      showError(
+        toolText('insecureTitle'),
+        toolText('insecureBody')
+      );
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      showError(
+        toolText('unsupportedTitle'),
+        toolText('unsupportedBody')
+      );
+      return;
+    }
+
+    setState(toolText('stateWaiting'));
+
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      const described = describeMicFailure(error);
+      showError(described.title, described.body);
+      setState(toolText('stateIdle'));
+      return;
+    }
+
+    const mimeType = pickMimeType();
+    try {
+      recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+    } catch {
+      releaseStream();
+      showError(
+        toolText('failedTitle'),
+        toolText('recorderBody')
+      );
+      setState(toolText('stateIdle'));
+      return;
+    }
+
+    chunks = [];
+    recorder.addEventListener('dataavailable', (event) => {
+      if (event.data.size > 0) chunks.push(event.data);
+    });
+    recorder.addEventListener('stop', () => void finalise());
+
+    // The analyser is deliberately never connected to the destination —
+    // routing the mic to the speakers would feed back.
+    await resumeAudioContext();
+    const audioCtx = getAudioContext();
+    micSource = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 1024;
+    levelData = new Uint8Array(analyser.fftSize);
+    micSource.connect(analyser);
+
+    // A timeslice means chunks arrive as we go rather than all at the end.
+    recorder.start(1000);
+
+    accumulatedMs = 0;
+    segmentStart = performance.now();
+    running = true;
+    paused = false;
+
+    if (el.result) el.result.hidden = true;
+    if (el.mic) el.mic.hidden = true;
+    if (el.pause) el.pause.hidden = false;
+    if (el.stop) el.stop.hidden = false;
+    setState(toolText('stateRecording'));
+    stopTicking();
+    raf = requestAnimationFrame(tick);
+  }
+
+  function togglePause(): void {
+    if (!recorder || !running) return;
+
+    if (paused) {
+      recorder.resume();
+      segmentStart = performance.now();
+      paused = false;
+      if (el.pauseLabel) el.pauseLabel.textContent = toolText('pause');
+      setState(toolText('stateRecording'));
+    } else {
+      recorder.pause();
+      accumulatedMs += performance.now() - segmentStart;
+      paused = true;
+      if (el.pauseLabel) el.pauseLabel.textContent = toolText('resume');
+      setState(toolText('statePaused'));
+      if (el.level) el.level.style.width = '0%';
+    }
+  }
+
+  function stopRecording(): void {
+    if (!recorder || !running) return;
+    if (!paused) accumulatedMs += performance.now() - segmentStart;
+    running = false;
+    paused = false;
+    setState(toolText('statePreparing'));
+    recorder.stop();
+  }
+
+  function releaseStream(): void {
+    // Stopping every track is what turns the browser's recording indicator off.
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = null;
+    micSource?.disconnect();
+    micSource = null;
+    analyser = null;
+    levelData = null;
+  }
+
+  async function finalise(): Promise<void> {
+    stopTicking();
+    const mimeType = recorder?.mimeType || 'audio/webm';
+    releaseStream();
+    recorder = null;
+
+    const blob = new Blob(chunks, { type: mimeType });
+    chunks = [];
+    recordedBlob = blob;
+    baseName = `${toolText('suffix')}-${timestamp()}`;
+
+    if (el.mic) el.mic.hidden = false;
+    if (el.pause) {
+      el.pause.hidden = true;
+      if (el.pauseLabel) el.pauseLabel.textContent = toolText('pause');
+    }
+    if (el.stop) el.stop.hidden = true;
+    if (el.elapsed) el.elapsed.textContent = timecode(accumulatedMs / 1000);
+
+    if (blob.size === 0) {
+      showError(
+        toolText('emptyTitle'),
+        toolText('emptyBody')
+      );
+      setState(toolText('stateIdle'));
+      return;
+    }
+
+    if (el.recName) el.recName.textContent = `${baseName}.${extensionFor(mimeType)}`;
+    if (el.result) el.result.hidden = false;
+
+    // Decoding is what playback, MP3 and WAV all need; a very long recording
+    // can exceed what the device will hold, and that must not lose the file.
+    recordedBuffer = null;
+    try {
+      const decoded = await decodeFile(blob);
+      recordedBuffer = decoded.buffer;
+    } catch {
+      recordedBuffer = null;
+    }
+
+    if (el.decodeNote) el.decodeNote.hidden = recordedBuffer !== null;
+    if (el.playback) el.playback.hidden = recordedBuffer === null;
+
+    for (const option of Array.from(el.format?.options ?? [])) {
+      if (option.value !== 'original') option.disabled = recordedBuffer === null;
+    }
+    if (recordedBuffer === null && el.format) el.format.value = 'original';
+    syncFormat();
+
+    const seconds = recordedBuffer ? recordedBuffer.duration : accumulatedMs / 1000;
+    if (el.recMeta) {
+      const parts = [fmtDuration(seconds), filesize(blob.size)];
+      if (recordedBuffer) {
+        parts.push(`${recordedBuffer.sampleRate / 1000} kHz`);
+        parts.push(recordedBuffer.numberOfChannels === 1 ? toolText('mono') : toolText('stereo'));
+      }
+      el.recMeta.textContent = parts.join(' · ');
+    }
+
+    if (recordedBuffer) mountPlayback(recordedBuffer);
+    setState(toolText('stateDone'));
+  }
+
+  // ---------- playback ----------
+
+  function setPlayButton(playing: boolean): void {
+    const button = el.play;
+    if (!button) return;
+    button.setAttribute('aria-pressed', String(playing));
+    button.setAttribute('aria-label', playing ? toolText('pause') : toolText('play'));
+    const playIcon = button.querySelector<HTMLElement>('[data-icon-play]');
+    const pauseIcon = button.querySelector<HTMLElement>('[data-icon-pause]');
+    if (playIcon) playIcon.style.display = playing ? 'none' : 'flex';
+    if (pauseIcon) pauseIcon.style.display = playing ? 'flex' : 'none';
+  }
+
+  function renderPlayhead(seconds: number, total: number): void {
+    if (el.playhead && total > 0) {
+      el.playhead.dataset.visible = 'true';
+      el.playhead.style.left = `${(seconds / total) * 100}%`;
+    }
+    if (el.time) {
+      el.time.textContent = '';
+      const head = document.createTextNode(`${timecode(seconds)} `);
+      const tail = document.createElement('span');
+      tail.textContent = `/ ${timecode(total)}`;
+      el.time.append(head, tail);
+    }
+  }
+
+  function mountPlayback(buffer: AudioBuffer): void {
+    if (el.canvas) {
+      if (!waveform) waveform = new Waveform(el.canvas);
+      waveform.setBuffer(buffer);
+      el.canvas.removeAttribute('data-enter');
+      void el.canvas.offsetWidth;
+      el.canvas.setAttribute('data-enter', 'true');
+    }
+
+    if (!player) {
+      player = new Player({
+        time: (seconds) => renderPlayhead(seconds, buffer.duration),
+        play: () => setPlayButton(true),
+        pause: () => setPlayButton(false),
+        ended: () => setPlayButton(false),
+      });
+    }
+    player.setBuffer(buffer);
+    renderPlayhead(0, buffer.duration);
+  }
+
+  // ---------- export ----------
+
+  function syncFormat(): void {
+    const value = el.format?.value ?? 'original';
+    if (el.qualityField) el.qualityField.hidden = value !== 'mp3';
+
+    if (!el.size) return;
+    if (value === 'original') {
+      el.size.textContent = recordedBlob ? filesize(recordedBlob.size) : '';
+      return;
+    }
+    if (!recordedBuffer) {
+      el.size.textContent = '';
+      return;
+    }
+    const seconds = recordedBuffer.duration;
+    const bytes =
+      value === 'wav'
+        ? 44 + seconds * recordedBuffer.sampleRate * recordedBuffer.numberOfChannels * 2
+        : (Number(el.quality?.value ?? 192) * 1000 * seconds) / 8;
+    el.size.textContent = toolText('sizeAbout', { size: filesize(bytes) });
+  }
+
+  async function downloadRecording(): Promise<void> {
+    const button = el.download;
+    const value = el.format?.value ?? 'original';
+    if (!recordedBlob) return;
+
+    if (value === 'original') {
+      saveBlob(recordedBlob, `${baseName}.${extensionFor(recordedBlob.type)}`);
+      markReady();
+      return;
+    }
+    if (!recordedBuffer) return;
+
+    if (button) button.dataset.loading = 'true';
+    try {
+      const encoded = await exportAudio(recordedBuffer, value, {
+        bitrate: Number(el.quality?.value ?? 192),
+      });
+      saveBlob(encoded, `${baseName}.${value}`);
+      markReady();
+    } catch {
+      showError(
+        toolText('encodeTitle'),
+        toolText('encodeBody')
+      );
+    } finally {
+      if (button) delete button.dataset.loading;
+    }
+  }
+
+  function markReady(): void {
+    const button = el.download;
+    if (!button) return;
+    button.classList.remove('btn--ready');
+    void button.offsetWidth;
+    button.classList.add('btn--ready');
+  }
+
+  function discard(): void {
+    player?.destroy();
+    player = null;
+    waveform?.destroy();
+    waveform = null;
+    recordedBlob = null;
+    recordedBuffer = null;
+    accumulatedMs = 0;
+    if (el.result) el.result.hidden = true;
+    if (el.elapsed) el.elapsed.textContent = '0:00.00';
+    setState(toolText('stateIdle'));
+    clearError();
+  }
+
+  // ---------- wiring ----------
+
+  el.mic?.addEventListener('click', () => void startRecording());
+  el.pause?.addEventListener('click', togglePause);
+  el.stop?.addEventListener('click', stopRecording);
+  el.discard?.addEventListener('click', discard);
+  el.play?.addEventListener('click', () => player?.toggle());
+  el.skipStart?.addEventListener('click', () => player?.seek(0));
+  el.format?.addEventListener('change', syncFormat);
+  el.quality?.addEventListener('change', syncFormat);
+  el.download?.addEventListener('click', () => void downloadRecording());
+
+  el.canvasWrap?.addEventListener('pointerdown', (event) => {
+    if (!waveform) return;
+    player?.seek(waveform.timeAt(event.clientX));
+  });
+
+  // Hand the recording to the next tool without a save-and-reopen round trip.
+  root?.querySelectorAll<HTMLAnchorElement>('[data-hand-off]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      if (!recordedBlob) return;
+      // Wait for the stash to be durable, then follow the link ourselves.
+      event.preventDefault();
+      void stashForNextTool(recordedBlob, `${baseName}.${extensionFor(recordedBlob.type)}`).then(() => {
+        window.location.assign(link.href);
+      });
+    });
+  });
+</script>

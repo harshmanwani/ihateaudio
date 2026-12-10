@@ -1,6 +1,7 @@
 ---
 import ToolPage from '../layouts/ToolPage.astro';
-import ToolShell from '../components/ToolShell.astro';
+import AudioReverser from '../tools/audio-reverser.astro';
+import { en } from '../tools/audio-reverser.strings';
 import { getTool } from '../data/tools';
 
 const tool = getTool('audio-reverser');
@@ -40,24 +41,8 @@ const faq = [
 ];
 ---
 
-<ToolPage slug={tool.slug} steps={steps} faq={faq}>
-  <ToolShell
-    tool={tool}
-    selection
-    action="Download reversed audio"
-    dropHint="reversing is instant once it loads"
-  >
-    <div class="controls controls--single">
-      <div class="controls__head">
-        <span class="controls__title">Range</span>
-        <span class="hint">Drag across the waveform to reverse only part of the file.</span>
-      </div>
-
-      <div class="note note--info controls__full" data-scope>
-        <div class="note__body" data-scope-text>Reversing the whole file.</div>
-      </div>
-    </div>
-  </ToolShell>
+<ToolPage slug={tool.slug} steps={steps} faq={faq} toolStrings={en}>
+  <AudioReverser strings={en} />
 
   <Fragment slot="about">
     <h2>What reversing actually does</h2>
@@ -118,68 +103,3 @@ const faq = [
     </p>
   </Fragment>
 </ToolPage>
-
-<script>
-  import { createTool } from '../lib/tool';
-  import { reverse, slice, concat } from '../lib/audio/dsp';
-  import { timecode, duration as fmtDuration } from '../lib/format';
-
-  /** True when the selection is the whole file, allowing for rounding. */
-  function coversAll(buffer: AudioBuffer, start: number, end: number): boolean {
-    return start <= 0.005 && end >= buffer.duration - 0.005;
-  }
-
-  function reverseRange(
-    buffer: AudioBuffer,
-    selection: { start: number; end: number }
-  ): AudioBuffer {
-    if (coversAll(buffer, selection.start, selection.end)) return reverse(buffer);
-
-    const parts: AudioBuffer[] = [];
-    if (selection.start > 0) parts.push(slice(buffer, 0, selection.start));
-    parts.push(reverse(slice(buffer, selection.start, selection.end)));
-    if (selection.end < buffer.duration) {
-      parts.push(slice(buffer, selection.end, buffer.duration));
-    }
-    // Flipping a section leaves the signal discontinuous at both edges; a 5ms
-    // equal-power blend removes the click without being audible as a fade.
-    return concat(parts, 0.005);
-  }
-
-  // Nothing here reads a control value, so the runtime handle is not kept.
-  createTool({
-    suffix: 'reversed',
-    selection: true,
-    defaultFormat: 'mp3',
-
-    onReady(ctx, runtime) {
-      const text = runtime.root.querySelector<HTMLElement>('[data-scope-text]');
-
-      const describe = (): void => {
-        if (!text) return;
-        const { start, end } = runtime.getSelection();
-        text.textContent = coversAll(ctx.buffer, start, end)
-          ? `Reversing the whole file, ${fmtDuration(ctx.buffer.duration)}.`
-          : `Reversing ${timecode(start)} to ${timecode(end)}. The rest plays forward.`;
-      };
-
-      // Rebuilding the preview copies the buffer, so wait for the drag to settle.
-      let timer = 0;
-      runtime.root.addEventListener('selectionchange', () => {
-        describe();
-        window.clearTimeout(timer);
-        timer = window.setTimeout(() => runtime.refreshPreview(), 250);
-      });
-
-      describe();
-    },
-
-    preview(ctx) {
-      return reverseRange(ctx.buffer, ctx.selection);
-    },
-
-    process(ctx) {
-      return reverseRange(ctx.buffer, ctx.selection);
-    },
-  });
-</script>

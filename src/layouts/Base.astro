@@ -5,6 +5,9 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import InstallPrompt from '../components/InstallPrompt.astro';
 import splashLinks from '../assets/splash-links.html?raw';
+import { LOCALES, localeOf, metaOf } from '../i18n/locales';
+import { strings } from '../i18n/ui';
+import type { Alternate } from '../i18n/routes';
 import '../styles/tokens.css';
 import '../styles/base.css';
 import '../styles/app.css';
@@ -19,9 +22,37 @@ interface Props {
   /** JSON-LD objects appended to the page. */
   schema?: unknown[];
   noindex?: boolean;
+  /**
+   * The same page in every language that has it. Empty on pages that exist in
+   * English only, which then carry no hreflang at all.
+   */
+  alternates?: Alternate[];
+  /** The current tool's own labels, for scripts that build text at run time. */
+  toolStrings?: Record<string, unknown>;
 }
 
-const { title, description, path, schema = [], noindex = false } = Astro.props;
+const {
+  title,
+  description,
+  path,
+  schema = [],
+  noindex = false,
+  alternates = [],
+  toolStrings = {},
+} = Astro.props;
+
+const locale = localeOf(path);
+const meta = metaOf(locale);
+const s = strings(locale);
+const xDefault = alternates.find((a) => a.locale === 'en');
+
+/**
+ * Copy for scripts, as a JSON island rather than a bundle import, so a page
+ * carries one language and the CSP never has to allow an inline script: a
+ * type="application/json" block is not executed. `<` is escaped so no string
+ * can close the element early.
+ */
+const island = JSON.stringify({ locale, ui: s, tool: toolStrings }).replace(/</g, '\\u003c');
 
 const canonical = new URL(path, SITE.url).href;
 
@@ -31,7 +62,9 @@ const canonical = new URL(path, SITE.url).href;
  * ringtone maker; one identical image across 44 pages wastes the most visible
  * surface a shared link has.
  */
-const ogSlug = path === '/' ? 'home' : path.replace(/^\//, '').replace(/\/$/, '');
+const trimmed = path.replace(/^\//, '').replace(/\/$/, '');
+const ogSlug =
+  trimmed === '' ? 'home' : locale !== 'en' && !trimmed.includes('/') ? `${trimmed}/home` : trimmed;
 const ogImage = new URL(`/og/${ogSlug}.png`, SITE.url).href;
 
 /**
@@ -72,13 +105,19 @@ const siteSchema = [
 ---
 
 <!doctype html>
-<html lang={SITE.locale}>
+<html lang={meta.hreflang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
+    {
+      alternates.map((alt) => (
+        <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
+      ))
+    }
+    {xDefault && <link rel="alternate" hreflang="x-default" href={xDefault.href} />}
 
     {noindex && <meta name="robots" content="noindex, follow" />}
 
@@ -134,7 +173,17 @@ const siteSchema = [
     <meta property="og:image:height" content="630" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:alt" content={title} />
-    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale" content={meta.og} />
+    {
+      alternates
+        .filter((alt) => alt.locale !== locale)
+        .map((alt) => (
+          <meta
+            property="og:locale:alternate"
+            content={LOCALES.find((l) => l.code === alt.locale)?.og}
+          />
+        ))
+    }
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
@@ -152,6 +201,8 @@ const siteSchema = [
 
     <Analytics />
 
+    <script type="application/json" id="i18n" is:inline set:html={island} />
+
     {
       [...siteSchema, ...schema].map((item) => (
         <script
@@ -164,12 +215,12 @@ const siteSchema = [
   </head>
 
   <body>
-    <a class="skip-link" href="#main">Skip to the tool</a>
+    <a class="skip-link" href="#main">{s.site.skipLink}</a>
     <Header />
     <main id="main">
       <slot />
     </main>
-    <Footer />
+    <Footer alternates={alternates} />
     <InstallPrompt />
 
     <script>

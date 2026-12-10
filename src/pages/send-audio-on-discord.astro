@@ -1,7 +1,7 @@
 ---
 import ToolPage from '../layouts/ToolPage.astro';
-import ToolShell from '../components/ToolShell.astro';
-import SendPanel from '../components/SendPanel.astro';
+import SendAudioOnDiscord from '../tools/send-audio-on-discord.astro';
+import { en } from '../tools/send-audio-on-discord.strings';
 import { getTool } from '../data/tools';
 
 const tool = getTool('send-audio-on-discord');
@@ -42,16 +42,8 @@ const faq = [
 ];
 ---
 
-<ToolPage slug={tool.slug} steps={steps} faq={faq}>
-  <ToolShell
-    tool={tool}
-    action="Make it fit"
-    results={true}
-    dropTitle="Drop the file Discord rejected"
-    dropHint="any size. It is read on your device, not uploaded"
-  >
-    <SendPanel destination="discord" />
-  </ToolShell>
+<ToolPage slug={tool.slug} steps={steps} faq={faq} toolStrings={en}>
+  <SendAudioOnDiscord strings={en} />
 
   <Fragment slot="about">
     <h2>The tightest cap of any platform, and the most confusing</h2>
@@ -106,9 +98,3 @@ const faq = [
     </p>
   </Fragment>
 </ToolPage>
-
-<script>
-  import { createSendTool } from '../lib/send';
-
-  createSendTool('discord');
-</script>

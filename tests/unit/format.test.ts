@@ -60,6 +60,12 @@ describe('duration', () => {
 });
 
 describe('parseTimecode', () => {
+  it('accepts a decimal comma, as typed in most of Europe and Latin America', () => {
+    expect(parseTimecode('1:05,50')).toBe(65.5);
+    expect(parseTimecode('1:05.50')).toBe(65.5);
+    expect(parseTimecode('12,5')).toBe(12.5);
+  });
+
   it('accepts the formats a user would actually type', () => {
     expect(parseTimecode('90')).toBe(90);
     expect(parseTimecode('1:30')).toBe(90);

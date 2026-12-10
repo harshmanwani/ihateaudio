@@ -182,6 +182,38 @@ for (const page of [
   });
 }
 
+// Translated pages, from dist/og-locales.json (src/pages/og-locales.json.ts).
+// Same drawing as the English card of the same page, with the locale's words.
+const localesPath = join(dist, 'og-locales.json');
+const homeJob = jobs[0];
+if (existsSync(localesPath)) {
+  for (const entry of JSON.parse(readFileSync(localesPath, 'utf8'))) {
+    mkdirSync(join(out, dirname(entry.file)), { recursive: true });
+    if (entry.kind === 'home') {
+      jobs.push({
+        ...homeJob,
+        file: entry.file,
+        eyebrow: escape(entry.eyebrow),
+        title: escape(entry.title),
+        summary: escape(entry.summary),
+      });
+      continue;
+    }
+    const english = jobs.find((job) => job.file === `${entry.slug}.png`);
+    const [accent, soft] = CAT[entry.category] ?? CAT.cut;
+    jobs.push({
+      art: english?.art ?? iconSvg(registryIcon(entry.slug)),
+      accent,
+      soft,
+      seed: seedOf(entry.slug),
+      file: entry.file,
+      eyebrow: escape(entry.eyebrow),
+      title: escape(entry.title),
+      summary: escape(entry.summary),
+    });
+  }
+}
+
 /** The registry JSON does not carry the icon name, so read it from source. */
 function registryIcon(slug) {
   const src = readFileSync(join(root, 'src', 'data', 'tools.ts'), 'utf8');

@@ -9,7 +9,8 @@
  * and why a user who learns one tool has learned them all.
  */
 import { decodeFile } from './audio/decode';
-import { AudioError, toAudioError } from './audio/errors';
+import { AudioError, errorCopy, shownMessage, toAudioError } from './audio/errors';
+import { lookup, t } from './i18n';
 import { describeError } from './audio/diagnose';
 import { ffmpegBlocker, unsupportedError } from './audio/ffmpeg';
 import { Player } from './audio/player';
@@ -45,7 +46,7 @@ import {
   type AgentManifest,
   type ParamValue,
 } from './agent';
-import { navigateSoon, resolveTool, siteTools } from './site-tools';
+import { navigateSoon, pageLocale, pageUrlOf, resolveTool, siteTools } from './site-tools';
 
 export interface Selection {
   start: number;
@@ -358,9 +359,10 @@ export class ToolRuntime {
       option.value = format.id;
       // Said in the list, before anyone picks it, rather than after a press
       // that could only fail.
+      const label = format.id === 'm4r' ? t('formats.m4rLabel') : format.label;
       option.textContent = needsMissingEngine(format.id)
-        ? `${format.label} (not in this browser)`
-        : format.label;
+        ? t('runtime.notInBrowser', { format: label })
+        : label;
       select.append(option);
     }
 
@@ -419,7 +421,7 @@ export class ToolRuntime {
     const blocker = needsMissingEngine(this.getFormat()) ? ffmpegBlocker() : null;
     if (blocker) {
       const error = unsupportedError(blocker);
-      this.showNote(`${error.message} ${error.fix}`, 'warn');
+      this.showNote(noteFor(error), 'warn');
       status.firstElementChild?.setAttribute('data-engine-note', '');
     } else if (status.querySelector('[data-engine-note]')) {
       status.innerHTML = '';
@@ -464,7 +466,7 @@ export class ToolRuntime {
 
     this.clearStatus();
     this.loading += 1;
-    this.setBusy(true, 'Reading file');
+    this.setBusy(true, t('runtime.readingFile'));
 
     try {
       const decoded: AudioBuffer[] = [];
@@ -473,7 +475,7 @@ export class ToolRuntime {
           signal,
           onProgress: (ratio, label) => {
             const overall = (i + ratio) / files.length;
-            this.showProgress(overall, label ?? `Reading ${files[i].name}`);
+            this.showProgress(overall, label ?? t('runtime.readingNamed', { name: files[i].name }));
           },
         });
         decoded.push(buffer);
@@ -560,14 +562,14 @@ export class ToolRuntime {
 
     if (this.el.filename) {
       this.el.filename.textContent =
-        this.files.length > 1 ? `${this.files.length} files` : file.name;
+        this.files.length > 1 ? t('runtime.files', { n: this.files.length }) : file.name;
     }
     if (this.el.filemeta) {
       const total = this.buffers.reduce((sum, b) => sum + b.duration, 0);
       const parts = [
         fmtDuration(total),
         `${buffer.sampleRate / 1000} kHz`,
-        buffer.numberOfChannels === 1 ? 'Mono' : 'Stereo',
+        buffer.numberOfChannels === 1 ? t('runtime.mono') : t('runtime.stereo'),
         filesize(this.files.reduce((sum, f) => sum + f.size, 0)),
       ];
       this.el.filemeta.textContent = parts.join(' · ');
@@ -905,7 +907,7 @@ export class ToolRuntime {
     const btn = this.el.play;
     if (!btn) return;
     btn.setAttribute('aria-pressed', String(playing));
-    btn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    btn.setAttribute('aria-label', playing ? t('runtime.pause') : t('runtime.play'));
     const play = btn.querySelector<HTMLElement>('[data-icon-play]');
     const pause = btn.querySelector<HTMLElement>('[data-icon-pause]');
     if (play) play.style.display = playing ? 'none' : '';
@@ -1149,7 +1151,7 @@ export class ToolRuntime {
       handle.dataset.offscreen = String(pct < 0 || pct > 100);
       handle.tabIndex = 0;
       handle.setAttribute('role', 'slider');
-      handle.setAttribute('aria-label', `Cut point ${index + 1}`);
+      handle.setAttribute('aria-label', t('runtime.cutPoint', { n: index + 1 }));
       handle.setAttribute('aria-valuenow', time.toFixed(2));
       handle.dataset.index = String(index);
 
@@ -1161,7 +1163,7 @@ export class ToolRuntime {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'stage__marker-x';
-      remove.setAttribute('aria-label', `Remove cut point ${index + 1}`);
+      remove.setAttribute('aria-label', t('runtime.removeCutPoint', { n: index + 1 }));
       remove.textContent = '×';
       handle.append(remove);
 
@@ -1432,7 +1434,7 @@ export class ToolRuntime {
     void Promise.resolve(this.config.preview(this.context()))
       .then((buffer) => {
         if (turn !== this.previewTurn) return;
-        this.showResult(buffer, this.config.previewLabel ?? 'Preview');
+        this.showResult(buffer, this.config.previewLabel ?? t('runtime.preview'));
       })
       .catch(() => {
         /* Preview is a convenience; export remains the source of truth. */
@@ -1450,7 +1452,7 @@ export class ToolRuntime {
     if (this.buffers.length === 0) return false;
     const buffer = await this.produceBuffer();
     if (!buffer) return false;
-    this.showResult(buffer, this.config.previewLabel ?? 'Preview');
+    this.showResult(buffer, this.config.previewLabel ?? t('runtime.preview'));
     return true;
   }
 
@@ -1675,10 +1677,11 @@ export class ToolRuntime {
         const name = original ? source : outputName(source, this.config.suffix, 'wav');
         const blob = await exportAudio(buffer, 'wav', { bitDepth: this.bitDepth() });
         await stashForNextTool(blob, name);
-        navigateSoon(target.url);
+        const url = pageUrlOf(target, pageLocale());
+        navigateSoon(url);
         return textResult({
           sentTo: target.slug,
-          opening: target.url,
+          opening: url,
           file: { name, bytes: blob.size },
           durationSec: round(buffer.duration),
           note: 'Rendered losslessly and handed to the next tool. The page is opening it now; call inspect_audio there.',
@@ -1828,7 +1831,7 @@ export class ToolRuntime {
       selection: this.getSelection(),
       // The label is optional so the non-AI tools keep calling this with a
       // bare ratio, but the AI ones can say which stem is running.
-      progress: (ratio, label) => this.showProgress(ratio, label ?? 'Processing'),
+      progress: (ratio, label) => this.showProgress(ratio, label ?? t('runtime.processing')),
       signal: this.controller?.signal ?? new AbortController().signal,
     };
   }
@@ -1894,7 +1897,7 @@ export class ToolRuntime {
         bitrate: this.bitrate(),
         bitDepth: this.bitDepth(),
       });
-      size.textContent = `about ${filesize(bytes)}`;
+      size.textContent = t('runtime.aboutSize', { size: filesize(bytes) });
     } catch {
       size.textContent = '';
     }
@@ -1954,7 +1957,7 @@ export class ToolRuntime {
 
     this.analyzed = null;
     this.setRunner('busy');
-    this.runnerProgress(null, 'Starting');
+    this.runnerProgress(null, t('runtime.starting'));
     this.clearStatus();
 
     try {
@@ -1976,7 +1979,7 @@ export class ToolRuntime {
             : result && typeof result === 'object' && 'buffer' in result
               ? ((result as { buffer?: AudioBuffer }).buffer ?? null)
               : null;
-        if (playable) this.showResult(playable, this.config.previewLabel ?? 'Preview');
+        if (playable) this.showResult(playable, this.config.previewLabel ?? t('runtime.preview'));
       }
 
       this.setRunner('done');
@@ -2081,9 +2084,9 @@ export class ToolRuntime {
         bitrate: this.bitrate(),
         bitDepth: this.bitDepth(),
         signal: this.controller?.signal,
-        onProgress: (r) => this.showProgress(r, 'Encoding'),
+        onProgress: (r) => this.showProgress(r, t('runtime.encoding')),
         onEngineLoad: (r) =>
-          this.showProgress(r, 'Loading the converter (one time, ~10 MB)'),
+          this.showProgress(r, t('runtime.loadingConverter')),
       });
     }
 
@@ -2104,7 +2107,7 @@ export class ToolRuntime {
 
     for (let i = 0; i < outputs.length; i += 1) {
       const item = outputs[i];
-      this.showProgress(i / outputs.length, `Encoding ${i + 1} of ${outputs.length}`);
+      this.showProgress(i / outputs.length, t('runtime.encodingPart', { i: i + 1, n: outputs.length }));
 
       const blob =
         item.blob ??
@@ -2261,7 +2264,10 @@ export class ToolRuntime {
       this.alertTimer = null;
     }
 
-    const fix = error instanceof AudioError ? error.fix : 'Try reloading the page.';
+    const shown =
+      error instanceof AudioError
+        ? translatedError(error)
+        : { message: shownMessage(error, 'engineFailed'), fix: t('errors.fallbackFix') };
     // The code, plus what diagnose.ts allows: the error's type, its message with
     // anything file-like dropped, the stage it failed at, and the device class.
     // Never the message as shown, which can name the file.
@@ -2271,8 +2277,8 @@ export class ToolRuntime {
     });
 
     // textContent, never innerHTML — error text can contain a filename.
-    if (this.el.alertTitle) this.el.alertTitle.textContent = error.message;
-    if (this.el.alertFix) this.el.alertFix.textContent = fix;
+    if (this.el.alertTitle) this.el.alertTitle.textContent = shown.message;
+    if (this.el.alertFix) this.el.alertFix.textContent = shown.fix;
 
     card.hidden = false;
     // Flush layout so the transition has a start state, then flip in the same
@@ -2324,6 +2330,18 @@ export class ToolRuntime {
 }
 
 /** Entry point used by every tool page's inline script. */
+/** An error's message and fix in the page's language. */
+function translatedError(error: AudioError): { message: string; fix: string } {
+  const errors = lookup().raw('errors');
+  return errors ? errorCopy(error, { errors } as Parameters<typeof errorCopy>[1]) : error;
+}
+
+/** One line for the status area: what went wrong and what to do. */
+function noteFor(error: AudioError): string {
+  const shown = translatedError(error);
+  return `${shown.message} ${shown.fix}`;
+}
+
 export function createTool(config: ToolConfig): ToolRuntime | null {
   const root = document.querySelector<HTMLElement>('[data-tool]');
   if (!root) return null;

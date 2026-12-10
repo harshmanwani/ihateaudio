@@ -20,8 +20,10 @@
  * The worker is handed our own origin and the library is configured to refuse
  * anything else.
  */
+import { KeyedError } from '../audio/errors';
+import { workerError } from './worker-errors';
 import { resampleChannel } from '../audio/resample';
-import { MODELS_VERSION, WHISPER } from './models';
+import { MODELS_VERSION, WHISPER, type WhisperModel } from './models';
 import { TRANSFORMERS_VERSION } from './transformers-version';
 
 export interface Segment {
@@ -51,6 +53,10 @@ export interface TranscribeOptions {
   signal?: AbortSignal;
   /** Ask for per-segment times. Costs a little accuracy for a lot of usefulness. */
   timestamps?: boolean;
+  /** Which Whisper to load. English pages use the default, `tiny.en`. */
+  model?: WhisperModel;
+  /** Whisper's name for the spoken language, such as 'spanish'. Undefined detects it. */
+  language?: string;
 }
 
 interface WorkerDone {
@@ -189,7 +195,7 @@ export async function transcribe(
     const onError = (event: ErrorEvent): void => {
       cleanup();
       resetWorker();
-      reject(new Error(event.message || 'The transcriber failed to start.'));
+      reject(event.message ? workerError('transcriberFailed', event.message) : new KeyedError('transcriberFailed'));
     };
 
     const onMessage = (event: MessageEvent<WorkerMessage & { id: number }>): void => {
@@ -216,7 +222,7 @@ export async function transcribe(
 
       if (message.type === 'error') {
         resetWorker();
-        reject(new Error(message.message));
+        reject(workerError('transcriptionFailed', message.message));
         return;
       }
 
@@ -242,11 +248,12 @@ export async function transcribe(
         type: 'transcribe',
         id,
         pcm: audio.buffer,
-        modelDir: WHISPER.dir,
+        modelDir: (options.model ?? WHISPER).dir,
         libUrl: `/lib/transformers/${TRANSFORMERS_VERSION}/transformers.min.js`,
         wasmDir: `/lib/transformers/${TRANSFORMERS_VERSION}/`,
         host: new URL(`/models/${MODELS_VERSION}/`, location.origin).href,
-        expectedBytes: 40_843_851,
+        expectedBytes: (options.model ?? WHISPER).bytes,
+        language: options.language,
         timestamps: options.timestamps ?? false,
       },
       // The audio is ours and is transferred; a long recording is tens of

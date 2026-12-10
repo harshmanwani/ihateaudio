@@ -1,3 +1,9 @@
+import { installIsland } from '../../src/lib/i18n';
+import { en } from '../../src/i18n/ui/en';
+
+// Runtime copy comes from the page's JSON island; Node has no page.
+installIsland({ locale: 'en', ui: en as never, tool: {} });
+
 /**
  * A minimal AudioBuffer for Node.
  *

@@ -13,6 +13,7 @@
  * `start(when, offset)` moment, so they cannot drift no matter how many are toggled
  * mid-playback — mute is a gain change on a running graph, not a stop and restart.
  */
+import { KeyedError } from '../audio/errors';
 
 export interface Stem {
   /** Stable key, used for the DOM and for filenames. */
@@ -262,7 +263,7 @@ export class StemPlayer {
    */
   async mixdown(): Promise<AudioBuffer> {
     const audible = this.tracks.filter((track) => this.audible(track));
-    if (audible.length === 0) throw new Error('Nothing is audible to mix down.');
+    if (audible.length === 0) throw new KeyedError('nothingAudible');
 
     const reference = audible[0]!.stem.buffer;
     const frames = Math.max(...audible.map((track) => track.stem.buffer.length));

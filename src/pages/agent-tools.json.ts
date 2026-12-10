@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { TOOLS } from '../data/tools';
 import { SITE } from '../consts';
 import { extractAgentAction } from '../lib/agent-catalog';
+import { alternatesFor } from '../i18n/routes';
 
 export const prerender = true;
 
@@ -14,8 +15,9 @@ export const prerender = true;
  */
 export const GET: APIRoute = () => {
   // The page sources as text, resolved by the bundler at build time. A
-  // filesystem read would point at the compiled chunk, not at src/pages.
-  const sources = import.meta.glob('/src/pages/*.astro', {
+  // filesystem read would point at the compiled chunk, not at the source. The
+  // manifests live in the tool components, which every language renders.
+  const sources = import.meta.glob('/src/tools/*.astro', {
     query: '?raw',
     import: 'default',
     eager: true,
@@ -39,6 +41,13 @@ export const GET: APIRoute = () => {
         category: tool.category,
         summary: tool.short,
         keywords: tool.keywords.join(' ').split(/\s+/).filter(Boolean).slice(0, 12),
+        // Paths of the same tool in other languages, so a hand-off from a
+        // translated page stays in that language.
+        localizedUrls: Object.fromEntries(
+          alternatesFor(tool.slug)
+            .filter((alt) => alt.locale !== 'en')
+            .map((alt) => [alt.locale, new URL(alt.href).pathname])
+        ),
         ...(action ? { action } : {}),
       };
     }),

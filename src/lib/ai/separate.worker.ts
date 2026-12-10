@@ -33,25 +33,9 @@ function post(message: SeparateResponse, transfer: Transferable[] = []): void {
   (self as unknown as Worker).postMessage(message, transfer);
 }
 
-/** Human-readable reason, since the raw runtime errors are not usable as UI. */
+/** The runtime's own words; the page maps them to a message (worker-errors.ts). */
 function explain(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-
-  // The two failures worth naming specifically, because both have a real cause a
-  // visitor can act on and neither says so on its own.
-  if (/out of memory|Aborted\(\)|memory access out of bounds/i.test(message)) {
-    return (
-      'Ran out of memory partway through. This track is long enough that the ' +
-      'browser could not hold it all — try a shorter section, or close other tabs.'
-    );
-  }
-  if (/no available backend|wasm|WebAssembly/i.test(message)) {
-    return (
-      'The AI engine could not start in this browser. It needs WebAssembly, ' +
-      'which every current browser has, so this is usually an extension blocking it.'
-    );
-  }
-  return message || 'Separation failed.';
+  return error instanceof Error ? error.message : String(error);
 }
 
 self.addEventListener('message', async (event: MessageEvent<SeparateRequest>) => {

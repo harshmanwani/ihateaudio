@@ -7,6 +7,7 @@
  * decoding (cheap, via a media element) and refuse with a real message rather
  * than crashing the tab.
  */
+import { t } from '../i18n';
 import { audioError, toAudioError } from './errors';
 import { describeError } from './diagnose';
 import { decodeVia, isFFmpegReady } from './ffmpeg';
@@ -436,7 +437,7 @@ function assertFits(seconds: number, rate: number | null, channels: number | nul
   const minutes = Math.max(Math.round(seconds / 60), canHold + 1);
   throw audioError(
     'too-long',
-    `This device can hold about ${canHold} minutes of this file at once, and it is ${minutes} minutes long. Split it into shorter parts first.`
+    { key: 'tooLongForDevice', params: { canHold, minutes } }
   );
 }
 
@@ -474,7 +475,7 @@ function decodeWithFFmpeg(
   signal: AbortSignal | undefined
 ): Promise<AudioBuffer> {
   const name = (codec && CODEC_NAMES[codec]) ?? null;
-  const decoding = name ? `Decoding ${name}` : 'Decoding';
+  const decoding = name ? t('runtime.decodingNamed', { name }) : t('runtime.decoding');
   if (isFFmpegReady()) onProgress?.(0, decoding);
   // ffmpeg reads the container from the bytes; the extension only names the file.
   const fileName = 'name' in file && typeof file.name === 'string' ? file.name : '';
@@ -486,7 +487,7 @@ function decodeWithFFmpeg(
     onLoadProgress: (ratio) =>
       ratio >= 1
         ? onProgress?.(0, decoding)
-        : onProgress?.(ratio, `Loading the ${name ?? 'audio'} decoder (one time, ~10 MB)`),
+        : onProgress?.(ratio, t('runtime.loadingDecoder', { name: name ?? t('runtime.audioDecoder') })),
     onProgress: (ratio) => onProgress?.(ratio, decoding),
     signal,
   });
@@ -537,7 +538,7 @@ function classifyDecodeFailure(err: unknown, file: File | Blob): Error {
   if (['wma', 'aiff', 'aif', 'amr', 'ape', 'ac3', 'dts'].includes(ext)) {
     return audioError(
       'unsupported-format',
-      `Browsers can't decode .${ext} directly. Use the audio converter, which loads a fuller decoder on demand.`,
+      { key: 'browsersCantDecode', params: { ext } },
       { input_format: ext, ...describeError(err) }
     );
   }
@@ -549,7 +550,7 @@ function classifyDecodeFailure(err: unknown, file: File | Blob): Error {
   if (PATCHY.has(ext)) {
     return audioError(
       'unsupported-format',
-      `This browser could not decode this .${ext} file. Open it in Chrome or Firefox on a computer, or convert it to MP3 first.`,
+      { key: 'browserCouldNotDecode', params: { ext } },
       { input_format: ext, ...failure.detail }
     );
   }

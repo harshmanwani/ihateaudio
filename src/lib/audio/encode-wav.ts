@@ -28,7 +28,7 @@ export function encodeWav(buffer: AudioBuffer, options: WavOptions = {}): Blob {
   if (dataBytes > 0xfffffff0) {
     throw audioError(
       'too-large',
-      'WAV files cannot exceed 4 GB. Export as MP3, or split the file first.'
+      { key: 'wavTooBig' }
     );
   }
 
