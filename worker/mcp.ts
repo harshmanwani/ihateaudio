@@ -215,7 +215,7 @@ function register(server:McpServer,env:McpEnv){for(const slug of SLUGS){
   if(!ANALYSIS.has(slug)&&!WITHOUT_FORMAT.has(slug)){shape.outputFormat=z.string().optional().describe('Output format, for example mp3, wav, m4a, ogg or flac.');shape.bitrateKbps=z.number().positive().optional().describe('Bitrate for lossy formats, in kbps.')}
   // readOnly: the analysis tools only measure. Nothing here deletes or changes data the
   // user already has, and nothing reaches past the given link and our own storage.
-  server.registerTool(slugName(slug),{title:title(slug),description:describe(slug),inputSchema:shape,annotations:{readOnlyHint:ANALYSIS.has(slug),destructiveHint:false,idempotentHint:false,openWorldHint:false},_meta:{'openai/fileParams':['files']}},async(input:any):Promise<any>=>{
+  server.registerTool(slugName(slug),{title:title(slug),description:describe(slug),inputSchema:shape,annotations:{title:title(slug),readOnlyHint:ANALYSIS.has(slug),destructiveHint:false,idempotentHint:false,openWorldHint:false},_meta:{'openai/fileParams':['files']}},async(input:any):Promise<any>=>{
     try{const result=await run(env,slug,input.files,input.settings||{},input.outputFormat,input.bitrateKbps);
       if(Array.isArray(result)&&result[0]?.url)return resultContent(slug,result);
       return {content:[{type:'text',text:JSON.stringify(result)}]}}
