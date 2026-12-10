@@ -1,0 +1,96 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './audio-reverser.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('audio-reverser');
+---
+
+<ToolShell
+  tool={tool}
+  selection
+  action={strings.action}
+  dropHint={strings.dropHint}
+>
+  <div class="controls controls--single">
+    <div class="controls__head">
+      <span class="controls__title">{strings.range}</span>
+      <span class="hint">{strings.rangeHint}</span>
+    </div>
+
+    <div class="note note--info controls__full" data-scope>
+      <div class="note__body" data-scope-text>{strings.scopeInitial}</div>
+    </div>
+  </div>
+</ToolShell>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { toolText } from '../lib/i18n';
+  import { reverse, slice, concat } from '../lib/audio/dsp';
+  import { timecode, duration as fmtDuration } from '../lib/format';
+
+  /** True when the selection is the whole file, allowing for rounding. */
+  function coversAll(buffer: AudioBuffer, start: number, end: number): boolean {
+    return start <= 0.005 && end >= buffer.duration - 0.005;
+  }
+
+  function reverseRange(
+    buffer: AudioBuffer,
+    selection: { start: number; end: number }
+  ): AudioBuffer {
+    if (coversAll(buffer, selection.start, selection.end)) return reverse(buffer);
+
+    const parts: AudioBuffer[] = [];
+    if (selection.start > 0) parts.push(slice(buffer, 0, selection.start));
+    parts.push(reverse(slice(buffer, selection.start, selection.end)));
+    if (selection.end < buffer.duration) {
+      parts.push(slice(buffer, selection.end, buffer.duration));
+    }
+    // Flipping a section leaves the signal discontinuous at both edges; a 5ms
+    // equal-power blend removes the click without being audible as a fade.
+    return concat(parts, 0.005);
+  }
+
+  // Nothing here reads a control value, so the runtime handle is not kept.
+  createTool({
+    suffix: toolText('suffix'),
+    selection: true,
+    defaultFormat: 'mp3',
+
+    onReady(ctx, runtime) {
+      const text = runtime.root.querySelector<HTMLElement>('[data-scope-text]');
+
+      const describe = (): void => {
+        if (!text) return;
+        const { start, end } = runtime.getSelection();
+        text.textContent = coversAll(ctx.buffer, start, end)
+          ? toolText('scopeWhole', { duration: fmtDuration(ctx.buffer.duration) })
+          : toolText('scopePart', { start: timecode(start), end: timecode(end) });
+      };
+
+      // Rebuilding the preview copies the buffer, so wait for the drag to settle.
+      let timer = 0;
+      runtime.root.addEventListener('selectionchange', () => {
+        describe();
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => runtime.refreshPreview(), 250);
+      });
+
+      describe();
+    },
+
+    preview(ctx) {
+      return reverseRange(ctx.buffer, ctx.selection);
+    },
+
+    process(ctx) {
+      return reverseRange(ctx.buffer, ctx.selection);
+    },
+  });
+</script>

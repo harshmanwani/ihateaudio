@@ -55,6 +55,12 @@ for (const slug of slugs) {
   if (!existsSync(join(pagesDir, `${slug}.astro`))) {
     problems.push(`  ${slug} is in the registry but src/pages/${slug}.astro does not exist`);
   }
+  // Every language renders the tool from this component and its label table.
+  for (const file of [`${slug}.astro`, `${slug}.strings.ts`]) {
+    if (!existsSync(join(root, 'src', 'tools', file))) {
+      problems.push(`  ${slug} is in the registry but src/tools/${file} does not exist`);
+    }
+  }
 }
 
 /**
