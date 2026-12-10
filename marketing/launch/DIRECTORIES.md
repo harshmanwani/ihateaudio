@@ -1,7 +1,7 @@
 # Directories and listings tracker
 
 Where ihateaudio is listed, where it is pending, and what each site wants in return.
-Research done 13 Oct 2026 (live pages checked; "nv" = not verified). Copy for every form
+Research done 13 Oct 2026, updated 10 Dec 2026 (live pages checked; "nv" = not verified). Copy for every form
 is in `LAUNCH-KIT.md`. Identity on forms: Harsh Manwani, support@ihateaudio.com.
 
 When a listing goes live and needs a badge: add it to `src/data/badges.ts`, add the
@@ -14,16 +14,21 @@ Status: `todo` → `submitted` → `live` | `rejected` | `blocked (reason)` | `s
 
 | Site | Submit | Badge needed | Link | Status | Notes |
 |---|---|---|---|---|---|
-| Product Hunt | producthunt.com/posts/new | no | ugc | draft ready | Not scheduled (owner's call). Add the YouTube video when uploaded |
-| AlternativeTo | alternativeto.net → Suggest new application | no | dofollow | blocked (account) | Add as alternative to 123apps, vocalremover.org, Audacity, media.io, TwistedWave |
+| Product Hunt | producthunt.com/posts/new | no | ugc | **live 16 Oct** | producthunt.com/products/ihateaudio · 4 points, day rank 66. The product record has no MCP server and no categories: add `https://ihateaudio.com/mcp` |
+| AlternativeTo | alternativeto.net → Suggest new application | no | dofollow | submitted 9 Aug, still pending 10 Dec | alternativeto.net/software/ihateaudio/ is a 404 to the public. 9 alternatives linked |
 | Uneed | uneed.best/submit-a-tool | no | dofollow at score ≥20 | blocked (account) | Needs sign-up before it saves. Owner signs in, then I submit |
 | SaaSHub | saashub.com/services/submit | no | nofollow | blocked (account) | "You need to register to submit". Name competitors when submitting |
-| Startup Fame | startupfa.me → Submit (goes to /login) | homepage, bot-checked | dofollow | blocked (account) | Review starts once the badge is live |
+| Startup Fame | startupfa.me → Dashboard → Add startup | homepage, bot-checked | dofollow | submitted 10 Dec, badge added, **verify after deploy** | Draft at startupfa.me/dashboard/ihateaudio, category Music & Audio. After the badge is live: Promote → tick the conditions box → Verify now. Review takes about 7 days |
 | Twelve Tools | twelve.tools/submit-your-tool | homepage link | dofollow | **live 13 Oct** | https://twelve.tools/ihateaudio · badge verified · category Audio |
-| ScrollLaunch | scrolllaunch.com → New Launch | badge, re-checked weekly | dofollow | blocked (account) | Google or email magic link. Verifier greps homepage HTML for its image URL |
-| LaunchPact | launchpact.io/startups | homepage badge → launchpact.io/startups | dofollow | blocked (account) | Directory only; avoid the "upvote pact" product (PH rules) |
-| Bharat Hunt | bharathunt.org/submit | no | followed | blocked (bot check) | Vercel Security Checkpoint stops automation. Do by hand |
+| ScrollLaunch | scrolllaunch.com/dashboard/products/new | badge, re-checked weekly | dofollow while the badge stays | scheduled 10 Dec for the week of 3 May 2027, **verify after deploy** | Product id 6b1ab1d5089b7c435eabf727. First free week with a slot was 2027-W18. Edit page → Verify Now once the badge is live. The product page is a 404 until then |
+| LaunchPact | launchpact.io/startups/submit | homepage badge → launchpact.io/startups | dofollow | badge added 10 Dec, **submit after deploy** | No account needed. Paste the URL, Scan, set the name to "ihateaudio" (the scan writes "I Hate Audio"), pick a category and audience, choose Free, then Verify now |
+| Bharat Hunt | bharathunt.org/submit | no | followed | skip (site down 10 Dec) | HTTP 402, deployment disabled |
 | Peerlist Launchpad | peerlist.io/launchpad | no | ugc | blocked (account) | Weekly; opens Monday 00:00 UTC. Owner's profile: @harshmanwani |
+| LaunchBuff | launchbuff.com/submit | badge, checked daily | nofollow | submitted 10 Dec (free pass), **verify after deploy** | launchbuff.com/products/ihateaudio-c4x8db, "Pending Verification". The account in the browser pane is the usetora one. Dashboard → "Activate for free" → Verify badge. Logo URLs on ihateaudio.com fail their loader (no CORS header); the raw GitHub URL of `public/icon-512.png` works |
+| What's New Today | whatisnew.today/submit | link to /p/ihateaudio, checked daily | dofollow while the badge stays | draft saved 10 Dec, badge added, **owner step** | Publishing needs 3 upvotes and 1 comment on that week's launches from the owner's account, then "Check my site now", then Publish. Category Audio, platform Web, pricing Free. Superframes gets about 17 clicks a month from here |
+| launched.tools | launched.tools/submit | badge | nv | blocked (sign-in popup) | Google sign-in opens a popup that only the owner's own click can open; the email path has a Cloudflare check. Wants "a genuine AI / SaaS tool": lead with the AI studio |
+| PostYourStartup | postyourstartup.com/dashboard/startups/new | badge | nofollow unless top 3 | blocked (owner step) | Signed in. The form opens only after 5 rounds of their "Startup Battle" and 1 public comment on another launch |
+| SaaSGrow | saasgrow.ai/submit | badge | dofollow | skip | Accepts only software that helps SaaS companies grow |
 | Turbo0 | turbo0.com/submit | backlink required | 3 dofollow | todo | |
 | Findly.tools | findly.tools/submit | badge, removed if it fails | dofollow | todo | Selective |
 | Fazier | fazier.com/submit | homepage or footer link | nv | blocked (account) | Listed within 30 days |
@@ -37,7 +42,7 @@ Status: `todo` → `submitted` → `live` | `rejected` | `blocked (reason)` | `s
 | KVR Audio | kvraudio.com/submissions.php | no | nv | todo | Cloudflare check; do by hand |
 | Crunchbase | crunchbase.com | no | nv | todo | Needs a social-auth account |
 
-Skipped on purpose: LaunchBuff (nofollow, 1-year queue), Microlaunch (no free path),
+Skipped on purpose: Microlaunch (no free path),
 Tiny Startups (nofollow), SideProjectors (marketplace), DevHunt (dev tools only),
 BetaList, There's An AI For That, Futurepedia, Toolify (all paid), awesome-privacy
 (needs open source).
