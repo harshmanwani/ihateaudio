@@ -4,6 +4,7 @@ import Home from '../components/Home.astro';
 import { en as home } from '../i18n/home/en';
 import { SITE } from '../consts';
 import { TOOLS } from '../data/tools';
+import { alternatesFor } from '../i18n/routes';
 
 const schema = [
   {
@@ -37,6 +38,12 @@ const schema = [
 ];
 ---
 
-<Base title={home.title} description={home.description} path="/" schema={schema}>
+<Base
+  title={home.title}
+  description={home.description}
+  path="/"
+  schema={schema}
+  alternates={alternatesFor(null)}
+>
   <Home home={home} />
 </Base>

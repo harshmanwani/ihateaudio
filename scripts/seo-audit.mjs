@@ -39,6 +39,9 @@ const pick = (html, re) => {
 };
 const all = (html, re) => [...html.matchAll(re)].map((m) => m[1]);
 
+/** A translated page's folder: /es, /pt-br, /de, /fr. */
+const LOCALE_HOME = /^\/(es|pt-br|de|fr)(?:\/|$)/;
+
 const titles = new Map();
 const descriptions = new Map();
 const h1s = new Map();
@@ -81,8 +84,11 @@ for (const file of pages) {
   if (heads.length > 1) add('error', page, `${heads.length} <h1> elements`);
   const h1 = (heads[0] ?? '').replace(/<[^>]*>/g, '').trim();
   if (h1) {
-    if (h1s.has(h1)) add('warn', page, `duplicate h1, also on ${h1s.get(h1)}`);
-    else h1s.set(h1, page);
+    // Per language: "Nightcore" or "Bass Booster" is the native term in
+    // several languages, and those pages are tied together by hreflang.
+    const key = `${LOCALE_HOME.exec(page)?.[1] ?? 'en'}:${h1}`;
+    if (h1s.has(key)) add('warn', page, `duplicate h1, also on ${h1s.get(key)}`);
+    else h1s.set(key, page);
   }
 
   // --- canonical ---
@@ -139,7 +145,9 @@ for (const file of pages) {
       add('error', page, 'JSON-LD does not parse');
     }
   }
-  if (!types.includes('BreadcrumbList') && page !== '/') {
+  // A home page, English or translated, is the top of its own trail.
+  const isHome = page === '/' || /^\/(es|pt-br|de|fr)$/.test(page);
+  if (!types.includes('BreadcrumbList') && !isHome) {
     add('warn', page, 'no BreadcrumbList');
   }
 

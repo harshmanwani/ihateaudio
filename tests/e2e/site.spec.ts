@@ -1,9 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import { TOOLS, CATEGORIES } from '../../src/data/tools';
 import { FFMPEG_CORE_VERSION } from '../../src/lib/audio/ffmpeg-version';
+import { LOCALE_PATHS } from './locales';
 
 const STATIC_PAGES = ['/', '/loudness-targets', '/audio-formats', '/about', '/privacy', '/terms', '/support'];
-const ALL_PATHS = [...STATIC_PAGES, ...TOOLS.map((tool) => `/${tool.slug}`)];
+// English pages, then every translated home and tool page.
+const ALL_PATHS = [...STATIC_PAGES, ...TOOLS.map((tool) => `/${tool.slug}`), ...LOCALE_PATHS];
 
 /** Console errors that are environmental rather than our bugs. */
 function isIgnorableError(text: string): boolean {
