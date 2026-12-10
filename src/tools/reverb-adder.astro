@@ -1,0 +1,560 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import { getTool } from '../data/tools';
+import { format } from '../lib/i18n';
+import type { Ui } from './reverb-adder.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('reverb-adder');
+---
+
+<ToolShell tool={tool}>
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.space}</span>
+      <span class="hint">{strings.spaceHint}</span>
+    </div>
+
+    {/*
+      The impulse envelope: what one clap would do in this space.
+      Decay, mix and pre-delay describe a shape in time, and three numbers is
+      a poor way to describe a shape. Drawn, pre-delay is the gap before
+      anything comes back, decay is how far the tail reaches, and mix is how
+      tall it is against the dry hit — and the -60 dB line shows where the
+      reverb has actually died rather than where the slider says it has.
+    */}
+    <div class="tail controls__full" data-tail-panel>
+      <canvas class="tail__canvas" data-tail aria-hidden="true"></canvas>
+      <div class="tail__facts">
+        <div class="tail__fact">
+          <span class="tail__label">RT60</span>
+          <span class="tail__value tnum" data-tail-rt>—</span>
+        </div>
+        <div class="tail__fact">
+          <span class="tail__label">{strings.tailReaches}</span>
+          <span class="tail__value tnum" data-tail-len>—</span>
+        </div>
+        <p class="tail__note" data-tail-verdict></p>
+      </div>
+    </div>
+
+    <div class="field controls__full">
+      <label class="label" for="reverb-space">{strings.room}</label>
+      <select class="select" id="reverb-space" data-control="space">
+        <option value="room">{strings.roomSmall}</option>
+        <option value="studio">{strings.roomStudio}</option>
+        <option value="hall" selected>{strings.roomHall}</option>
+        <option value="cathedral">{strings.roomCathedral}</option>
+        <option value="canyon">{strings.roomCanyon}</option>
+        <option value="custom">{strings.roomCustom}</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label class="label" for="reverb-decay">
+        {strings.decay} <span class="label__value" data-out="decay">2.5 s</span>
+      </label>
+      <div class="slider-row">
+        <input
+          class="slider"
+          id="reverb-decay"
+          data-control="decay"
+          type="range"
+          min="0.2"
+          max="8"
+          step="0.1"
+          value="2.5"
+        />
+        <input
+          class="num"
+          data-control="decay-num"
+          type="number"
+          min="0.2"
+          max="8"
+          step="0.1"
+          value="2.5"
+          aria-label={strings.decayNum}
+        />
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="label" for="reverb-mix">
+        {strings.mix} <span class="label__value" data-out="mix">35%</span>
+      </label>
+      <div class="slider-row">
+        <input
+          class="slider"
+          id="reverb-mix"
+          data-control="mix"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value="35"
+        />
+        <input
+          class="num"
+          data-control="mix-num"
+          type="number"
+          min="0"
+          max="100"
+          step="1"
+          value="35"
+          aria-label={strings.mixNum}
+        />
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="label" for="reverb-predelay">
+        {strings.preDelay} <span class="label__value" data-out="predelay">35 ms</span>
+      </label>
+      <div class="slider-row">
+        <input
+          class="slider"
+          id="reverb-predelay"
+          data-control="predelay"
+          type="range"
+          min="0"
+          max="150"
+          step="1"
+          value="35"
+        />
+        <input
+          class="num"
+          data-control="predelay-num"
+          type="number"
+          min="0"
+          max="150"
+          step="1"
+          value="35"
+          aria-label={strings.preDelayNum}
+        />
+      </div>
+    </div>
+
+    <p class="hint controls__full" data-tail-note>
+      {format(strings.tailNote, { n: '2.5' })}
+    </p>
+  </div>
+</ToolShell>
+
+<style>
+  .tail {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s4);
+    padding: var(--s4);
+    border-radius: var(--r-md);
+    background: var(--stage-2, var(--surface));
+  }
+
+  .tail__canvas {
+    flex: 1 1 20rem;
+    min-width: 0;
+    height: 170px;
+    display: block;
+  }
+
+  .tail__facts {
+    flex: 0 1 11rem;
+    display: grid;
+    align-content: start;
+    gap: var(--s3);
+  }
+
+  .tail__fact {
+    display: grid;
+    gap: 2px;
+  }
+
+  .tail__label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--stage-ink-2, var(--ink-2));
+  }
+
+  .tail__value {
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--stage-ink, var(--ink));
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tail__note {
+    margin: 0;
+    font-size: var(--t-small);
+    line-height: 1.5;
+    color: var(--stage-ink-2, var(--ink-2));
+  }
+
+  @media (max-width: 560px) {
+    .tail__canvas {
+      height: 140px;
+    }
+  }
+</style>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { toolText } from '../lib/i18n';
+  import { applyReverb } from '../lib/audio/effects';
+  import { clamp, pct } from '../lib/format';
+  import { panelColors, panelContext } from '../lib/canvas';
+
+  interface Space {
+    decay: number;
+    /** Percent, 0–100. */
+    mix: number;
+    /** Milliseconds. */
+    preDelay: number;
+  }
+
+  // Bigger spaces want a longer pre-delay and a wetter balance, otherwise the
+  // decay control alone just makes everything sound distant.
+  const SPACES: Record<string, Space> = {
+    room: { decay: 0.6, mix: 20, preDelay: 8 },
+    studio: { decay: 1.2, mix: 26, preDelay: 18 },
+    hall: { decay: 2.5, mix: 35, preDelay: 35 },
+    cathedral: { decay: 5, mix: 45, preDelay: 60 },
+    canyon: { decay: 8, mix: 55, preDelay: 120 },
+  };
+
+  interface Pair {
+    get(): number;
+    set(value: number): void;
+  }
+
+  /** Binds a slider to its paired number input and its readout. */
+  function bindPair(
+    root: HTMLElement,
+    name: string,
+    render: (value: number) => string,
+    onLive: () => void,
+    onCommit: () => void
+  ): Pair | null {
+    const slider = root.querySelector<HTMLInputElement>(`[data-control="${name}"]`);
+    const num = root.querySelector<HTMLInputElement>(`[data-control="${name}-num"]`);
+    const out = root.querySelector<HTMLElement>(`[data-out="${name}"]`);
+    if (!slider || !num) return null;
+
+    const min = Number(slider.min);
+    const max = Number(slider.max);
+
+    const paint = (): void => {
+      slider.style.setProperty('--pct', `${pct(Number(slider.value), min, max)}%`);
+      if (out) out.textContent = render(Number(slider.value));
+    };
+
+    slider.addEventListener('input', () => {
+      num.value = slider.value;
+      paint();
+      onLive();
+    });
+    slider.addEventListener('change', onCommit);
+
+    num.addEventListener('input', () => {
+      const raw = Number(num.value);
+      if (num.value === '' || !Number.isFinite(raw)) return;
+      slider.value = String(clamp(raw, min, max));
+      paint();
+      onLive();
+    });
+    num.addEventListener('change', () => {
+      const value = clamp(Number(num.value), min, max);
+      num.value = String(value);
+      slider.value = String(value);
+      paint();
+      onLive();
+      onCommit();
+    });
+
+    paint();
+
+    return {
+      get: () => Number(slider.value),
+      set: (value: number) => {
+        const v = clamp(value, min, max);
+        slider.value = String(v);
+        num.value = String(v);
+        paint();
+      },
+    };
+  }
+
+  let decay: Pair | null = null;
+  let mix: Pair | null = null;
+  let predelay: Pair | null = null;
+  let wired = false;
+
+  const settings = (): { decay: number; mix: number; preDelay: number } => ({
+    decay: decay?.get() ?? 2.5,
+    mix: (mix?.get() ?? 35) / 100,
+    preDelay: (predelay?.get() ?? 35) / 1000,
+  });
+
+  /**
+   * The impulse envelope, drawn from the same curve makeImpulseResponse uses.
+   *
+   * `(1 - t) ** decayShape` over the tail, which is the exact envelope the
+   * generated impulse response is built on — so this is a picture of the
+   * reverb that will be rendered, not a generic decay curve. The dry hit is
+   * drawn at (1 - mix) and the tail scaled by mix, because that is how the wet
+   * and dry paths are summed.
+   */
+  const DECAY_SHAPE = 2.2;
+
+  function drawTail(
+    panel: HTMLElement,
+    canvas: HTMLCanvasElement,
+    decay: number,
+    mix: number,
+    preDelay: number
+  ): { rt60: number; span: number } {
+    const cssWidth = canvas.clientWidth;
+    const cssHeight = canvas.clientHeight;
+    const span = preDelay + decay;
+    if (cssWidth < 1 || cssHeight < 1) return { rt60: decay, span };
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const width = Math.round(cssWidth * dpr);
+    const height = Math.round(cssHeight * dpr);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+
+    const context = panelContext(canvas);
+    if (!context) return { rt60: decay, span };
+    context.clearRect(0, 0, width, height);
+
+    const { ink, hue } = panelColors(panel);
+
+    const padL = 8 * dpr;
+    const padR = 8 * dpr;
+    const padT = 10 * dpr;
+    const padB = 20 * dpr;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+
+    // A little headroom past the tail so the end is visible rather than flush.
+    const viewSpan = Math.max(0.4, span * 1.08);
+    const x = (seconds: number) => padL + (seconds / viewSpan) * plotW;
+    const y = (level: number) => padT + plotH - level * plotH;
+
+    context.lineWidth = dpr;
+    context.font = `${10 * dpr}px system-ui, sans-serif`;
+
+    // Second markers along the bottom.
+    const gridStep = viewSpan > 4 ? 1 : viewSpan > 2 ? 0.5 : 0.2;
+    context.textAlign = 'center';
+    for (let t = 0; t <= viewSpan; t += gridStep) {
+      context.strokeStyle = `color-mix(in oklch, ${ink} 8%, transparent)`;
+      context.beginPath();
+      context.moveTo(x(t), padT);
+      context.lineTo(x(t), padT + plotH);
+      context.stroke();
+      context.fillStyle = `color-mix(in oklch, ${ink} 42%, transparent)`;
+      context.fillText(`${t.toFixed(gridStep < 1 ? 1 : 0)}s`, x(t), height - 5 * dpr);
+    }
+
+    // -60 dB: where the tail is considered gone. RT60 is the number rooms are
+    // described by, so marking it makes "2.5 s decay" mean something specific.
+    const minus60 = 0.001;
+    const rtLevel = Math.max(0.02, minus60 * mix);
+    context.setLineDash([4 * dpr, 4 * dpr]);
+    context.strokeStyle = `color-mix(in oklch, ${ink} 24%, transparent)`;
+    context.beginPath();
+    context.moveTo(padL, y(rtLevel));
+    context.lineTo(padL + plotW, y(rtLevel));
+    context.stroke();
+    context.setLineDash([]);
+
+    // The dry hit at t=0.
+    context.fillStyle = `color-mix(in oklch, ${ink} 65%, transparent)`;
+    context.fillRect(x(0), y(1 - mix), Math.max(2 * dpr, 3 * dpr), (1 - mix) * plotH);
+    context.textAlign = 'left';
+    context.fillText(toolText('mapDry'), x(0) + 6 * dpr, y(1 - mix) - 4 * dpr);
+
+    // The wet tail, filled.
+    context.beginPath();
+    context.moveTo(x(preDelay), y(0));
+    const steps = 220;
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      const level = (1 - t) ** DECAY_SHAPE * mix;
+      context.lineTo(x(preDelay + t * decay), y(level));
+    }
+    context.lineTo(x(preDelay + decay), y(0));
+    context.closePath();
+    context.fillStyle = `color-mix(in oklch, ${hue} 26%, transparent)`;
+    context.fill();
+    context.strokeStyle = hue;
+    context.lineWidth = 2 * dpr;
+    context.stroke();
+
+    // The pre-delay gap, called out because it is the one control whose effect
+    // is a piece of silence and therefore invisible without a label.
+    if (preDelay > 0.004) {
+      context.strokeStyle = `color-mix(in oklch, ${ink} 35%, transparent)`;
+      context.lineWidth = dpr;
+      context.beginPath();
+      context.moveTo(x(0), padT + plotH * 0.12);
+      context.lineTo(x(preDelay), padT + plotH * 0.12);
+      context.stroke();
+      context.fillStyle = `color-mix(in oklch, ${ink} 50%, transparent)`;
+      context.textAlign = 'left';
+      context.fillText(
+        `${Math.round(preDelay * 1000)} ms`,
+        x(preDelay) + 4 * dpr,
+        padT + plotH * 0.12 + 3.5 * dpr
+      );
+    }
+
+    // Where the envelope actually crosses -60 dB relative to its own peak.
+    const rt60 = decay * (1 - minus60 ** (1 / DECAY_SHAPE));
+    return { rt60, span };
+  }
+
+  createTool({
+    suffix: toolText('suffix'),
+    defaultFormat: 'mp3',
+
+    agent: {
+      name: 'set_reverb',
+      description:
+        'Set the space the audio is placed in: pick a room preset, or set the decay in seconds, the wet mix in percent and the pre-delay in milliseconds by hand. Setting any of the three numbers switches the room to custom. The tail drawing, the RT60 readout and the preview update at once; nothing is saved.',
+      params: [
+        {
+          key: 'space',
+          description:
+            'A room preset that sets decay, mix and pre-delay together: room (0.6 s, close and dry), studio (1.2 s), hall (2.5 s, concert stage), cathedral (5 s), canyon (8 s), or custom to keep the numbers as they are.',
+          type: 'string',
+          enum: ['room', 'studio', 'hall', 'cathedral', 'canyon', 'custom'],
+        },
+        {
+          key: 'decaySec',
+          control: 'decay',
+          description:
+            'How long the tail takes to fall away, in seconds, 0.2 to 8 in steps of 0.1. A treated studio is under 1; a concert hall about 2; a stone cathedral 5 or more.',
+          type: 'number',
+          min: 0.2,
+          max: 8,
+        },
+        {
+          key: 'mix',
+          description:
+            'Wet mix in percent, 0 to 100. Speech usually wants 15 to 25; past about 40 the dry sound stops leading and the result reads as an effect.',
+          type: 'number',
+          min: 0,
+          max: 100,
+        },
+        {
+          key: 'preDelayMs',
+          control: 'predelay',
+          description:
+            'Gap before the first reflection, in milliseconds, 0 to 150. 20 to 40 lets a spoken word finish before the room answers, which keeps a voice intelligible in a big space.',
+          type: 'number',
+          min: 0,
+          max: 150,
+        },
+      ],
+    },
+
+    onReady(_ctx, runtime) {
+      if (wired) return;
+      wired = true;
+
+      const root = runtime.root;
+      const select = root.querySelector<HTMLSelectElement>('[data-control="space"]');
+      const tailNote = root.querySelector<HTMLElement>('[data-tail-note]');
+
+      // Convolution over a whole track with a long tail is not instant, so the
+      // preview re-renders when a control is released, not while it is moving.
+      let timer = 0;
+      const commit = (): void => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => runtime.refreshPreview(), 200);
+      };
+
+      const tailPanel = root.querySelector<HTMLElement>('[data-tail-panel]');
+      const tailCanvas = root.querySelector<HTMLCanvasElement>('[data-tail]');
+      const rtOut = root.querySelector<HTMLElement>('[data-tail-rt]');
+      const lenOut = root.querySelector<HTMLElement>('[data-tail-len]');
+      const verdict = root.querySelector<HTMLElement>('[data-tail-verdict]');
+
+      const describeTail = (): void => {
+        const { decay, mix, preDelay } = settings();
+
+        if (tailNote) {
+          const extra = decay + preDelay;
+          tailNote.textContent = toolText('tailNote', { n: extra.toFixed(1) });
+        }
+
+        if (tailPanel && tailCanvas) {
+          const { rt60, span } = drawTail(tailPanel, tailCanvas, decay, mix, preDelay);
+          if (rtOut) rtOut.textContent = `${rt60.toFixed(2)} s`;
+          if (lenOut) lenOut.textContent = `${span.toFixed(2)} s`;
+          if (verdict) {
+            verdict.textContent =
+              mix > 0.6
+                ? toolText('verdictWet')
+                : preDelay > 0.06
+                  ? toolText('verdictPreDelay')
+                  : decay > 4
+                    ? toolText('verdictLong')
+                    : toolText('verdictDefault');
+          }
+        }
+      };
+
+      const goCustom = (): void => {
+        if (select) select.value = 'custom';
+        describeTail();
+      };
+
+      decay = bindPair(root, 'decay', (v) => `${v.toFixed(1)} s`, goCustom, commit);
+      mix = bindPair(root, 'mix', (v) => `${Math.round(v)}%`, goCustom, commit);
+      predelay = bindPair(
+        root,
+        'predelay',
+        (v) => `${Math.round(v)} ms`,
+        goCustom,
+        commit
+      );
+
+      select?.addEventListener('change', () => {
+        const space = SPACES[select.value];
+        if (!space) return;
+        decay?.set(space.decay);
+        mix?.set(space.mix);
+        predelay?.set(space.preDelay);
+        describeTail();
+        commit();
+      });
+
+      // First paint waits for layout, since the canvas has no width until the
+      // workspace is on screen.
+      requestAnimationFrame(describeTail);
+      if (tailPanel) new ResizeObserver(describeTail).observe(tailPanel);
+
+      describeTail();
+    },
+
+    preview(ctx) {
+      return applyReverb(ctx.buffer, settings());
+    },
+
+    process(ctx) {
+      return applyReverb(ctx.buffer, settings());
+    },
+  });
+</script>
