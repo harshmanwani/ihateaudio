@@ -91,7 +91,7 @@ const schema = [
       database to stitch a visitor across — an identity handed over in the URL
       would land in a project that has never heard of it. Campaign params are
       what does work: posthog-js reads them off the landing URL and attaches
-      them to the events it captures there, so supercut can segment on
+      them to the events it captures there, so superframes can segment on
       utm_source without either side writing any code.
 
       The referrer alone would name ihateaudio.com, but it cannot say which
@@ -100,13 +100,13 @@ const schema = [
     */}
     <a
       class="crosspromo"
-      href="https://www.supercut.cc/?utm_source=ihateaudio&utm_medium=referral&utm_campaign=crosspromo&utm_content=home-hero"
+      href="https://www.superframes.io/?utm_source=ihateaudio&utm_medium=referral&utm_campaign=crosspromo&utm_content=home-hero"
       target="_blank"
       rel="noopener"
       data-crosspromo
     >
       {/*
-        Supercut's own mark, the "Stack": three tonal-blue layers and a play
+        Superframes' own mark, the "Stack": three tonal-blue layers and a play
         glyph, copied from its BrandMark component. Static here — the original
         animates on mount and on hover through classes defined in that app's
         stylesheet, and a mark that reaches for animations which do not exist is
@@ -125,7 +125,7 @@ const schema = [
         </svg>
       </span>
       <span class="crosspromo__text">
-        Need to edit video? Try <strong>supercut.cc</strong>
+        Need to edit video? Try <strong>superframes.io</strong>
       </span>
       <Icon name="arrow-up-right" size={13} class="crosspromo__go" />
     </a>
@@ -340,12 +340,12 @@ const schema = [
 </Base>
 
 <style>
-  /* ---------- supercut cross-promo ----------
+  /* ---------- superframes cross-promo ----------
      Carries its own accent rather than the site's, because it points somewhere
      else. Everything green on this page is a tool you can use here; this is not
      one, and the colour is doing that work before the words are read. */
   .crosspromo {
-    /* Supercut's own blues, taken from its brand mark rather than approximated:
+    /* Superframes' own blues, taken from its brand mark rather than approximated:
        the front layer of the stack, and the back layer for text that has to
        carry contrast on a near-white pill. */
     --sc: #1f7afe;
@@ -518,7 +518,7 @@ const schema = [
   /*
     The click, counted on this side too.
 
-    The campaign params tell supercut who arrived; they cannot tell this site how
+    The campaign params tell superframes who arrived; they cannot tell this site how
     many people set off, and the gap between those two numbers is the useful one
     — it separates "nobody is interested" from "the link is being clicked and
     something downstream is losing them". Carries no file data, which is the
@@ -527,7 +527,7 @@ const schema = [
   document
     .querySelector<HTMLAnchorElement>('[data-crosspromo]')
     ?.addEventListener('click', () => {
-      track('crosspromo_click', { to: 'supercut', placement: 'home-hero' });
+      track('crosspromo_click', { to: 'superframes', placement: 'home-hero' });
     });
 
   const search = document.querySelector<HTMLInputElement>('#tool-search');
