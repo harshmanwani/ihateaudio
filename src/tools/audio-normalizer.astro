@@ -1,0 +1,709 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './audio-normalizer.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('audio-normalizer');
+---
+
+<ToolShell tool={tool} action={strings.action}>
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.title}</span>
+      <span class="hint">{strings.titleHint}</span>
+    </div>
+
+    {/*
+      The two constraints, on the two axes they live on.
+
+      Normalizing is a tug of war between a loudness target and a peak ceiling,
+      and when the ceiling wins the file simply arrives quieter than asked. That
+      is currently a paragraph of text, which is the wrong medium for it: drawn,
+      the gain is an arrow, the target is a line, and a shortfall is the visible
+      gap between them. The platform markers on the loudness axis also put the
+      file somewhere in the landscape rather than next to one number.
+    */}
+    <div class="travel controls__full" data-travel-panel>
+      <canvas class="travel__canvas" data-travel aria-hidden="true"></canvas>
+    </div>
+
+    <div class="controls__full">
+      <div class="tablewrap">
+        <table class="datatable">
+          <caption class="visually-hidden">{strings.tableCaption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{strings.colMeasurement}</th>
+              <th scope="col">{strings.colValue}</th>
+              <th scope="col">{strings.colMeaning}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">{strings.integrated}</th>
+              <td data-m="lufs">·</td>
+              <td>{strings.integratedMeaning}</td>
+            </tr>
+            <tr>
+              <th scope="row">{strings.range}</th>
+              <td data-m="range">·</td>
+              <td>{strings.rangeMeaning}</td>
+            </tr>
+            <tr>
+              <th scope="row">{strings.truePeak}</th>
+              <td data-m="truepeak">·</td>
+              <td>{strings.truePeakMeaning}</td>
+            </tr>
+            <tr>
+              <th scope="row">{strings.samplePeak}</th>
+              <td data-m="peak">·</td>
+              <td>{strings.samplePeakMeaning}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="label" for="an-preset">{strings.platform}</label>
+      <select class="select" id="an-preset" data-control="preset">
+        <option value="spotify" selected>{strings.presetSpotify}</option>
+        <option value="apple">{strings.presetApple}</option>
+        <option value="youtube">{strings.presetYoutube}</option>
+        <option value="amazon">{strings.presetAmazon}</option>
+        <option value="tidal">{strings.presetTidal}</option>
+        <option value="podcast">{strings.presetPodcast}</option>
+        <option value="aes">{strings.presetAes}</option>
+        <option value="ebu">{strings.presetEbu}</option>
+        <option value="custom">{strings.presetCustom}</option>
+      </select>
+      <span class="hint">{strings.platformHint}</span>
+    </div>
+
+    <div class="field">
+      <label class="label" for="an-target">
+        {strings.targetLoudness} <span class="label__value" data-out="target">−14.0 LUFS</span>
+      </label>
+      <div class="slider-row">
+        <input
+          class="slider"
+          id="an-target"
+          data-control="target"
+          type="range"
+          min="-30"
+          max="-6"
+          step="0.1"
+          value="-14"
+        />
+        <input
+          class="num"
+          data-control="target-num"
+          type="number"
+          min="-30"
+          max="-6"
+          step="0.1"
+          value="-14"
+          aria-label={strings.targetAria}
+        />
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="label" for="an-ceiling">
+        {strings.ceiling} <span class="label__value" data-out="ceiling">−1.0 dBTP</span>
+      </label>
+      <div class="slider-row">
+        <input
+          class="slider"
+          id="an-ceiling"
+          data-control="ceiling"
+          type="range"
+          min="-6"
+          max="0"
+          step="0.1"
+          value="-1"
+        />
+        <input
+          class="num"
+          data-control="ceiling-num"
+          type="number"
+          min="-6"
+          max="0"
+          step="0.1"
+          value="-1"
+          aria-label={strings.ceilingAria}
+        />
+      </div>
+      <span class="hint">{strings.ceilingHint}</span>
+    </div>
+
+    <div class="controls__full">
+      <div class="note note--info">
+        <div class="note__body">
+          <div class="note__title">{strings.planTitle}</div>
+          <div data-plan>{strings.waiting}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls__full" data-limited hidden>
+      <div class="note note--warn" role="status">
+        <div class="note__body">
+          <div class="note__title">{strings.limitedTitle}</div>
+          <div data-limited-detail></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</ToolShell>
+
+<style>
+  .travel {
+    padding: var(--s4);
+    border-radius: var(--r-md);
+    background: var(--stage-2, var(--surface));
+  }
+
+  .travel__canvas {
+    width: 100%;
+    height: 176px;
+    display: block;
+  }
+
+  @media (max-width: 560px) {
+    .travel__canvas {
+      height: 158px;
+    }
+  }
+</style>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { toolText } from '../lib/i18n';
+  import { measureLoudnessSliced, type LoudnessResult } from '../lib/audio/analysis';
+  import { applyGain, applyGainSliced } from '../lib/audio/dsp';
+  import { db } from '../lib/format';
+  import { panelColors, panelContext } from '../lib/canvas';
+
+  /**
+   * Where the well-known delivery targets sit, so the file's own loudness has
+   * somewhere to be relative to. These are the same figures as the preset list,
+   * grouped by value because three platforms sharing −14 do not need three labels.
+   */
+  const LANDMARKS: { lufs: number; label: string }[] = [
+    { lufs: -23, label: toolText('markBroadcast') },
+    { lufs: -16, label: toolText('markPodcast') },
+    { lufs: -14, label: toolText('markStreaming') },
+  ];
+
+  /** Published delivery targets. Ceilings are the platforms' own, not ours. */
+  const PRESETS: Record<string, { lufs: number; ceiling: number }> = {
+    spotify: { lufs: -14, ceiling: -1 },
+    apple: { lufs: -14, ceiling: -1 },
+    youtube: { lufs: -14, ceiling: -1 },
+    amazon: { lufs: -14, ceiling: -2 },
+    tidal: { lufs: -14, ceiling: -1 },
+    podcast: { lufs: -16, ceiling: -1 },
+    aes: { lufs: -16, ceiling: -1 },
+    ebu: { lufs: -23, ceiling: -1 },
+  };
+
+  /**
+   * Measured once per file. The preview and the export reuse it, so moving a
+   * slider never re-analyses. Null while the measurement is still running.
+   */
+  let measured: LoudnessResult | null = null;
+
+  /**
+   * The measurement in progress or done, and the buffer it is of. On a long file
+   * it takes seconds, so it runs a slice at a time and the preview and the
+   * export wait for it.
+   */
+  let measuring: { buffer: AudioBuffer; result: Promise<LoudnessResult> } | null = null;
+
+  /**
+   * Stops the preview being rendered. Each one makes a copy as big as the file,
+   * so a slider moved twice must not leave two of them half done.
+   */
+  let previewStop: AbortController | null = null;
+
+  /** The loudness of `buffer`: the page's own measurement, or a new one. */
+  function measurementOf(buffer: AudioBuffer): Promise<LoudnessResult> {
+    if (measuring?.buffer === buffer) return measuring.result;
+    return measureLoudnessSliced(buffer);
+  }
+
+  function signed(value: number, unit: string, digits = 1): string {
+    if (!Number.isFinite(value)) return ', ';
+    // A true peak above zero is the whole point of the warning, so it needs a
+    // visible plus rather than a bare number.
+    const sign = value < 0 ? '−' : value > 0 ? '+' : '';
+    return `${sign}${Math.abs(value).toFixed(digits)} ${unit}`;
+  }
+
+  /**
+   * The gain for the current target and ceiling: what normalizeLoudness does,
+   * worked out from a measurement already made.
+   */
+  function plan(result = measured): { wanted: number; applied: number; limited: boolean } {
+    const target = tool?.value('target', -14) ?? -14;
+    const ceiling = tool?.value('ceiling', -1) ?? -1;
+    if (!result || !Number.isFinite(result.integrated)) {
+      return { wanted: 0, applied: 0, limited: false };
+    }
+    const wanted = target - result.integrated;
+    const headroom = ceiling - result.truePeak;
+    const limited = Number.isFinite(headroom) && wanted > headroom;
+    return { wanted, applied: limited ? headroom : wanted, limited };
+  }
+
+  /** Arrowhead at the end of a travel line, pointing the way the gain moves. */
+  function arrowhead(
+    context: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    direction: number,
+    size: number
+  ): void {
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x - direction * size, y - size * 0.62);
+    context.lineTo(x - direction * size, y + size * 0.62);
+    context.closePath();
+    context.fill();
+  }
+
+  function drawTravel(
+    panel: HTMLElement,
+    canvas: HTMLCanvasElement,
+    result: LoudnessResult,
+    target: number,
+    ceiling: number,
+    applied: number,
+    limited: boolean
+  ): void {
+    const cssWidth = canvas.clientWidth;
+    const cssHeight = canvas.clientHeight;
+    if (cssWidth < 1 || cssHeight < 1) return;
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const width = Math.round(cssWidth * dpr);
+    const height = Math.round(cssHeight * dpr);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+
+    const context = panelContext(canvas);
+    if (!context) return;
+    context.clearRect(0, 0, width, height);
+
+    const { ink, hue, danger: raw } = panelColors(panel);
+    const alarm = `color-mix(in oklch, ${raw} 62%, white)`;
+
+    const padL = 78 * dpr;
+    const padR = 14 * dpr;
+    const padT = 8 * dpr;
+    const padB = 6 * dpr;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+    const rowGap = 18 * dpr;
+    const rowH = (plotH - rowGap) / 2;
+
+    context.textBaseline = 'middle';
+    context.lineJoin = 'round';
+
+    /**
+     * One axis: a track, the ticks under it, and the move from `from` to `to`.
+     *
+     * Both rows are the same picture with different units, which is the point —
+     * the gain is a single number and these are the two scales it has to satisfy
+     * at once.
+     */
+    const axis = (
+      index: number,
+      title: string,
+      unit: string,
+      min: number,
+      max: number,
+      ticks: number[],
+      from: number,
+      to: number
+    ): ((value: number) => number) => {
+      const rowTop = padT + index * (rowH + rowGap);
+      const trackY = rowTop + rowH * 0.56;
+      const x = (value: number) =>
+        padL + ((Math.max(min, Math.min(max, value)) - min) / (max - min)) * plotW;
+
+      context.font = `600 ${11 * dpr}px system-ui, sans-serif`;
+      context.textAlign = 'right';
+      context.fillStyle = `color-mix(in oklch, ${ink} 68%, transparent)`;
+      context.fillText(title, padL - 10 * dpr, trackY - 5 * dpr);
+      context.font = `${10 * dpr}px system-ui, sans-serif`;
+      context.fillStyle = `color-mix(in oklch, ${ink} 40%, transparent)`;
+      context.fillText(unit, padL - 10 * dpr, trackY + 10 * dpr);
+
+      context.fillStyle = `color-mix(in oklch, ${ink} 8%, transparent)`;
+      context.fillRect(padL, trackY - 5 * dpr, plotW, 10 * dpr);
+
+      context.font = `${10 * dpr}px system-ui, sans-serif`;
+      context.textAlign = 'center';
+      for (const tick of ticks) {
+        context.strokeStyle = `color-mix(in oklch, ${ink} 14%, transparent)`;
+        context.lineWidth = dpr;
+        context.beginPath();
+        context.moveTo(x(tick), trackY - 5 * dpr);
+        context.lineTo(x(tick), trackY + 5 * dpr);
+        context.stroke();
+        context.fillStyle = `color-mix(in oklch, ${ink} 38%, transparent)`;
+        context.fillText(String(tick), x(tick), trackY + 18 * dpr);
+      }
+
+      // The move itself. A short move is still worth an arrow, so the head is
+      // drawn whenever there is any distance at all.
+      if (Number.isFinite(from) && Number.isFinite(to)) {
+        const direction = to >= from ? 1 : -1;
+        context.strokeStyle = hue;
+        context.lineWidth = 3 * dpr;
+        context.beginPath();
+        context.moveTo(x(from), trackY);
+        context.lineTo(x(to), trackY);
+        context.stroke();
+
+        context.fillStyle = hue;
+        if (Math.abs(x(to) - x(from)) > 3 * dpr) {
+          arrowhead(context, x(to), trackY, direction, 7 * dpr);
+        }
+
+        context.fillStyle = `color-mix(in oklch, ${ink} 55%, transparent)`;
+        context.beginPath();
+        context.arc(x(from), trackY, 4 * dpr, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      return x;
+    };
+
+    // Loudness. The landmarks sit above the track so the file's position reads as
+    // "a bit under podcast level" rather than as a bare figure.
+    const lx = axis(
+      0,
+      toolText('axisLoudness'),
+      'LUFS',
+      -30,
+      -6,
+      [-30, -26, -22, -18, -14, -10, -6],
+      result.integrated,
+      result.integrated + applied
+    );
+    const loudTrackY = padT + rowH * 0.56;
+
+    context.font = `${10 * dpr}px system-ui, sans-serif`;
+    for (const mark of LANDMARKS) {
+      context.strokeStyle = `color-mix(in oklch, ${ink} 20%, transparent)`;
+      context.lineWidth = dpr;
+      context.setLineDash([3 * dpr, 3 * dpr]);
+      context.beginPath();
+      context.moveTo(lx(mark.lufs), loudTrackY - 22 * dpr);
+      context.lineTo(lx(mark.lufs), loudTrackY - 6 * dpr);
+      context.stroke();
+      context.setLineDash([]);
+      context.fillStyle = `color-mix(in oklch, ${ink} 42%, transparent)`;
+      context.textAlign = 'center';
+      context.fillText(mark.label, lx(mark.lufs), loudTrackY - 28 * dpr);
+    }
+
+    // The target, and the distance still to go if the ceiling stopped things short.
+    context.strokeStyle = limited ? alarm : ink;
+    context.lineWidth = 2 * dpr;
+    context.beginPath();
+    context.moveTo(lx(target), loudTrackY - 11 * dpr);
+    context.lineTo(lx(target), loudTrackY + 11 * dpr);
+    context.stroke();
+
+    if (limited) {
+      const landed = lx(result.integrated + applied);
+      context.strokeStyle = alarm;
+      context.lineWidth = 2 * dpr;
+      context.setLineDash([3 * dpr, 4 * dpr]);
+      context.beginPath();
+      context.moveTo(landed, loudTrackY);
+      context.lineTo(lx(target), loudTrackY);
+      context.stroke();
+      context.setLineDash([]);
+
+      context.fillStyle = alarm;
+      context.textAlign = 'center';
+      context.font = `600 ${10 * dpr}px system-ui, sans-serif`;
+      context.fillText(
+        toolText('short', { n: Math.abs(target - result.integrated - applied).toFixed(1) }),
+        (landed + lx(target)) / 2,
+        loudTrackY + 20 * dpr
+      );
+    }
+
+    // True peak. Everything past the ceiling is what the loudness axis was not
+    // allowed to reach for.
+    const px = axis(
+      1,
+      toolText('axisTruePeak'),
+      'dBTP',
+      -18,
+      3,
+      [-18, -15, -12, -9, -6, -3, 0, 3],
+      result.truePeak,
+      result.truePeak + applied
+    );
+    const peakTrackY = padT + rowH + rowGap + rowH * 0.56;
+
+    context.fillStyle = `color-mix(in oklch, ${alarm} 10%, transparent)`;
+    context.fillRect(px(0), peakTrackY - 12 * dpr, px(3) - px(0), 24 * dpr);
+
+    context.strokeStyle = limited ? alarm : `color-mix(in oklch, ${ink} 55%, transparent)`;
+    context.lineWidth = 2 * dpr;
+    context.setLineDash([4 * dpr, 3 * dpr]);
+    context.beginPath();
+    context.moveTo(px(ceiling), peakTrackY - 12 * dpr);
+    context.lineTo(px(ceiling), peakTrackY + 12 * dpr);
+    context.stroke();
+    context.setLineDash([]);
+
+    context.font = `600 ${10 * dpr}px system-ui, sans-serif`;
+    context.textAlign = 'center';
+    context.fillStyle = limited ? alarm : `color-mix(in oklch, ${ink} 52%, transparent)`;
+    context.fillText(toolText('axisCeiling'), px(ceiling), peakTrackY - 19 * dpr);
+  }
+
+  /** The travel panel while the file is still being measured. */
+  function drawWaiting(panel: HTMLElement, canvas: HTMLCanvasElement): void {
+    const cssWidth = canvas.clientWidth;
+    const cssHeight = canvas.clientHeight;
+    if (cssWidth < 1 || cssHeight < 1) return;
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const width = Math.round(cssWidth * dpr);
+    const height = Math.round(cssHeight * dpr);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+
+    const context = panelContext(canvas);
+    if (!context) return;
+    context.clearRect(0, 0, width, height);
+
+    const { ink } = panelColors(panel);
+    context.font = `600 ${11 * dpr}px system-ui, sans-serif`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillStyle = `color-mix(in oklch, ${ink} 52%, transparent)`;
+    context.fillText(toolText('measuringLoudness'), width / 2, height / 2);
+  }
+
+  const tool = createTool({
+    suffix: toolText('suffix'),
+    defaultFormat: 'mp3',
+
+    agent: {
+      name: 'set_loudness_target',
+      description:
+        'Set the delivery target: pick a platform preset, or set the integrated loudness target in LUFS and the true-peak ceiling in dBTP by hand. The travel drawing, the plan text and the preview update at once; nothing is saved.',
+      params: [
+        {
+          key: 'platform',
+          control: 'preset',
+          description:
+            'A published delivery preset that sets both target and ceiling: spotify, apple, youtube, amazon or tidal (-14 LUFS); podcast or aes (-16); ebu broadcast (-23); or custom to set the numbers by hand.',
+          type: 'string',
+          enum: ['spotify', 'apple', 'youtube', 'amazon', 'tidal', 'podcast', 'aes', 'ebu', 'custom'],
+        },
+        {
+          key: 'targetLufs',
+          control: 'target',
+          description: 'Integrated loudness target in LUFS, -30 to -6. Setting this switches the platform to custom.',
+          type: 'number',
+          min: -30,
+          max: -6,
+        },
+        {
+          key: 'ceilingDbtp',
+          control: 'ceiling',
+          description: 'True-peak ceiling in dBTP, -6 to 0. Gain stops here even if the target is not reached.',
+          type: 'number',
+          min: -6,
+          max: 0,
+        },
+      ],
+    },
+
+    onReady(ctx, runtime) {
+      const root = runtime.root;
+      const buffer = ctx.buffer;
+      measured = null;
+      const result = runtime.measure(toolText('measuringLoudness'), (options) =>
+        measureLoudnessSliced(buffer, options)
+      );
+      measuring = { buffer, result };
+
+      const cell = (key: string, text: string): void => {
+        const el = root.querySelector<HTMLElement>(`[data-m="${key}"]`);
+        if (el) el.textContent = text;
+      };
+
+      for (const key of ['lufs', 'range', 'truepeak', 'peak']) cell(key, '···');
+
+      const planEl = root.querySelector<HTMLElement>('[data-plan]');
+      const limitedEl = root.querySelector<HTMLElement>('[data-limited]');
+      const limitedDetail = root.querySelector<HTMLElement>('[data-limited-detail]');
+      const travelPanel = root.querySelector<HTMLElement>('[data-travel-panel]');
+      const travelCanvas = root.querySelector<HTMLCanvasElement>('[data-travel]');
+
+      const refresh = (): void => {
+        const target = runtime.value('target', -14);
+        const { wanted, applied, limited } = plan();
+
+        if (!measured) {
+          // Still measuring: nothing below can be worked out yet.
+          if (limitedEl) limitedEl.hidden = true;
+          if (planEl) planEl.textContent = toolText('measuringPlan');
+          if (travelPanel && travelCanvas) drawWaiting(travelPanel, travelCanvas);
+          return;
+        }
+
+        if (travelPanel && travelCanvas) {
+          drawTravel(
+            travelPanel,
+            travelCanvas,
+            measured,
+            target,
+            runtime.value('ceiling', -1),
+            applied,
+            limited
+          );
+        }
+
+        if (limitedEl) limitedEl.hidden = !limited;
+
+        if (!measured || !Number.isFinite(measured.integrated)) {
+          if (planEl) planEl.textContent = toolText('silent');
+          return;
+        }
+
+        const after = measured.integrated + applied;
+        const peakAfter = measured.truePeak + applied;
+
+        if (planEl) {
+          planEl.textContent = toolText('plan', {
+            gain: db(applied),
+            level: signed(after, 'LUFS'),
+            peak: signed(peakAfter, 'dBTP'),
+            range: measured.range.toFixed(1),
+          });
+        }
+
+        if (limited && limitedDetail) {
+          limitedDetail.textContent = toolText('limitedDetail', {
+            target: signed(target, 'LUFS'),
+            wanted: db(wanted),
+            peak: signed(measured.truePeak + wanted, 'dBTP'),
+            applied: db(applied),
+            short: Math.abs(target - after).toFixed(1),
+          });
+        }
+      };
+
+      /** Slider and number input stay in step; the slider is authoritative. */
+      const pair = (name: string, format: (value: number) => string): ((v: number) => void) => {
+        const slider = root.querySelector<HTMLInputElement>(`[data-control="${name}"]`);
+        const num = root.querySelector<HTMLInputElement>(`[data-control="${name}-num"]`);
+        const out = root.querySelector<HTMLElement>(`[data-out="${name}"]`);
+
+        const paint = (): void => {
+          if (out && slider) out.textContent = format(Number(slider.value));
+          refresh();
+        };
+
+        slider?.addEventListener('input', () => {
+          if (num && slider) num.value = slider.value;
+          paint();
+        });
+        slider?.addEventListener('change', () => runtime.refreshPreview());
+
+        num?.addEventListener('input', () => {
+          if (slider && num) slider.value = num.value;
+          paint();
+        });
+        num?.addEventListener('change', () => runtime.refreshPreview());
+
+        return (value: number): void => {
+          if (slider) slider.value = String(value);
+          if (num) num.value = String(value);
+          paint();
+        };
+      };
+
+      const setTarget = pair('target', (value) => signed(value, 'LUFS'));
+      const setCeiling = pair('ceiling', (value) => signed(value, 'dBTP'));
+
+      // Typing a target by hand means the platform choice no longer describes it.
+      const preset = root.querySelector<HTMLSelectElement>('[data-control="preset"]');
+      root
+        .querySelectorAll<HTMLInputElement>('[data-control^="target"], [data-control^="ceiling"]')
+        .forEach((input) => {
+          input.addEventListener('input', () => {
+            if (preset) preset.value = 'custom';
+          });
+        });
+
+      preset?.addEventListener('change', () => {
+        const chosen = PRESETS[preset.value];
+        if (!chosen) return;
+        setTarget(chosen.lufs);
+        setCeiling(chosen.ceiling);
+        runtime.refreshPreview();
+      });
+
+      // The canvas has no width until the workspace is on screen.
+      requestAnimationFrame(refresh);
+      if (travelPanel) new ResizeObserver(refresh).observe(travelPanel);
+
+      refresh();
+
+      result
+        .then((done) => {
+          // A newer file may have taken over while this one was measured.
+          if (measuring?.buffer !== buffer) return;
+          measured = done;
+          cell('lufs', signed(done.integrated, 'LUFS'));
+          cell('range', Number.isFinite(done.range) ? `${done.range.toFixed(1)} LU` : ', ');
+          cell('truepeak', signed(done.truePeak, 'dBTP'));
+          cell('peak', signed(done.peak, 'dBFS'));
+          refresh();
+        })
+        .catch(() => {
+          // A newer file stopped it, or the runtime has already shown the error.
+        });
+    },
+
+    async preview(ctx) {
+      previewStop?.abort();
+      const stop = new AbortController();
+      previewStop = stop;
+      // Reuses the measurement, so dragging a slider does not re-analyse.
+      const result = await measurementOf(ctx.buffer);
+      return applyGainSliced(ctx.buffer, plan(result).applied, { signal: stop.signal });
+    },
+
+    async process(ctx) {
+      const result = await measurementOf(ctx.buffer);
+      // Silence has no loudness to move; it goes out as it came in.
+      if (!Number.isFinite(result.integrated)) return ctx.buffer;
+      return applyGain(ctx.buffer, plan(result).applied);
+    },
+  });
+</script>
