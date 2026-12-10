@@ -26,6 +26,9 @@ export const en = {
   metaTightOther: '{n} cues, {tight} too quick to read comfortably',
   metaReadableOne: '{n} cue, all readable',
   metaReadableOther: '{n} cues, all readable',
+  /** Shown only on translated pages, above the model setup. */
+  language: 'Spoken language',
+  detectLanguage: 'Detect automatically',
 } as const;
 
 export type Ui = Widen<typeof en>;

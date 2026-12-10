@@ -13,7 +13,7 @@
  * frozen page with no progress bar and no cancel.
  *
  * Protocol, all messages carrying the job id:
- *   in : { type: 'transcribe', id, pcm, modelDir, libUrl, wasmUrl, host, timestamps }
+ *   in : { type: 'transcribe', id, pcm, modelDir, libUrl, wasmUrl, host, timestamps, language }
  *   out: { type: 'progress', id, stage: 'model' | 'listening', ratio, loaded?, total? }
  *   out: { type: 'done', id, text, chunks }
  *   out: { type: 'error', id, message }
@@ -183,6 +183,9 @@ self.addEventListener('message', async ({ data }) => {
       chunk_length_s: 30,
       stride_length_s: 5,
       return_timestamps: data.timestamps ? true : false,
+      // Only the multilingual model takes these. Without a language it detects
+      // one from the first window; `transcribe` stops it translating to English.
+      ...(data.language ? { language: data.language, task: 'transcribe' } : {}),
       streamer,
     });
 

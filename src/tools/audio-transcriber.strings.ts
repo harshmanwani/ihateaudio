@@ -28,6 +28,9 @@ export const en = {
   meta: '{words} words, {segments} segments',
   copied: 'Transcript copied to the clipboard.',
   copyFailed: 'The browser would not let us write to the clipboard. Select the text and copy it.',
+  /** Shown only on translated pages, above the model setup. */
+  language: 'Spoken language',
+  detectLanguage: 'Detect automatically',
 } as const;
 
 export type Ui = Widen<typeof en>;

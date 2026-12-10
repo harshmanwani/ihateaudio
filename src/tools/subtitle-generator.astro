@@ -4,6 +4,7 @@ import RunAction from '../components/RunAction.astro';
 import AiSetup from '../components/AiSetup.astro';
 import Icon from '../components/Icon.astro';
 import { getTool } from '../data/tools';
+import { LOCALES, localeOf } from '../i18n/locales';
 import type { Ui } from './subtitle-generator.strings';
 
 interface Props {
@@ -12,6 +13,9 @@ interface Props {
 
 const { strings } = Astro.props;
 const tool = getTool('subtitle-generator');
+// Translated pages run the multilingual model, which can be told the spoken
+// language, so they get a language select. English pages keep tiny.en.
+const locale = localeOf(Astro.url.pathname);
 ---
 
 <ToolShell tool={tool} video exportBar={false} action={strings.action}>
@@ -32,6 +36,22 @@ const tool = getTool('subtitle-generator');
       hint={strings.runHint}
       done={strings.runDone}
     />
+
+    {
+      locale !== 'en' && (
+        <div class="field controls__full">
+          <label class="label" for="subtitle-language">{strings.language}</label>
+          <select class="select" id="subtitle-language" data-control="language">
+            <option value="auto">{strings.detectLanguage}</option>
+            {LOCALES.map((l) => (
+              <option value={l.code} selected={l.code === locale}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )
+    }
 
     <AiSetup
       bytes={tool.modelBytes ?? 0}
@@ -151,13 +171,16 @@ const tool = getTool('subtitle-generator');
   import { createAiPanel } from '../lib/ai/panel';
   import { transcribe, toSrt, toVtt } from '../lib/ai/transcribe';
   import type { Segment } from '../lib/ai/transcribe';
-  import { WHISPER } from '../lib/ai/models';
+  import { languageFor, whisperFor } from '../lib/ai/models';
+  import type { Locale } from '../i18n/locales';
   import { saveBlob } from '../lib/files';
   import { baseName, timecode } from '../lib/format';
 
+  // Translated pages load the multilingual model; English pages keep tiny.en.
+  const WHISPER_MODEL = whisperFor(lookup().locale);
   const WHISPER_ASSET = {
-    file: `${WHISPER.dir}/onnx/encoder_model_quantized.onnx`,
-    bytes: 40_843_851,
+    file: `${WHISPER_MODEL.dir}/onnx/encoder_model_quantized.onnx`,
+    bytes: WHISPER_MODEL.bytes,
   };
 
   const panels = new WeakMap<ToolRuntime, ReturnType<typeof createAiPanel>>();
@@ -196,8 +219,12 @@ const tool = getTool('subtitle-generator');
       const panel = panels.get(runtime);
       const root = runtime.root;
 
+      const choice =
+        root.querySelector<HTMLSelectElement>('[data-control="language"]')?.value ?? 'auto';
       const result = await transcribe(ctx.buffer, {
         signal: ctx.signal,
+        model: WHISPER_MODEL,
+        language: languageFor(lookup().locale, choice as Locale | 'auto'),
         timestamps: true,
         onStage: (stage) => {
           if (stage.phase === 'downloading') {

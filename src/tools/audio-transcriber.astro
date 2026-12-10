@@ -4,6 +4,7 @@ import RunAction from '../components/RunAction.astro';
 import AiSetup from '../components/AiSetup.astro';
 import Icon from '../components/Icon.astro';
 import { getTool } from '../data/tools';
+import { LOCALES, localeOf } from '../i18n/locales';
 import type { Ui } from './audio-transcriber.strings';
 
 interface Props {
@@ -12,6 +13,9 @@ interface Props {
 
 const { strings } = Astro.props;
 const tool = getTool('audio-transcriber');
+// Translated pages run the multilingual model, which can be told the spoken
+// language, so they get a language select. English pages keep tiny.en.
+const locale = localeOf(Astro.url.pathname);
 ---
 
 <ToolShell tool={tool} video exportBar={false} action={strings.action}>
@@ -28,6 +32,22 @@ const tool = getTool('audio-transcriber');
       </label>
       <p class="hint">{strings.paragraphsHint}</p>
     </div>
+
+    {
+      locale !== 'en' && (
+        <div class="field controls__full">
+          <label class="label" for="transcribe-language">{strings.language}</label>
+          <select class="select" id="transcribe-language" data-control="language">
+            <option value="auto">{strings.detectLanguage}</option>
+            {LOCALES.map((l) => (
+              <option value={l.code} selected={l.code === locale}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )
+    }
 
     <AiSetup
       bytes={tool.modelBytes ?? 0}
@@ -135,11 +155,12 @@ const tool = getTool('audio-transcriber');
 
 <script>
   import { createTool } from '../lib/tool';
-  import { toolText } from '../lib/i18n';
+  import { toolText, lookup } from '../lib/i18n';
   import type { ToolRuntime } from '../lib/tool';
   import { createAiPanel } from '../lib/ai/panel';
   import { transcribe, toParagraphs } from '../lib/ai/transcribe';
-  import { WHISPER } from '../lib/ai/models';
+  import { languageFor, whisperFor } from '../lib/ai/models';
+  import type { Locale } from '../i18n/locales';
   import { saveBlob } from '../lib/files';
   import { baseName } from '../lib/format';
 
@@ -148,7 +169,12 @@ const tool = getTool('audio-transcriber');
    * total as a single synthetic asset. Its own progress callback reports real bytes
    * once the download starts; this is only what the offer quotes beforehand.
    */
-  const WHISPER_ASSET = { file: `${WHISPER.dir}/onnx/encoder_model_quantized.onnx`, bytes: 40_843_851 };
+  // Translated pages load the multilingual model; English pages keep tiny.en.
+  const WHISPER_MODEL = whisperFor(lookup().locale);
+  const WHISPER_ASSET = {
+    file: `${WHISPER_MODEL.dir}/onnx/encoder_model_quantized.onnx`,
+    bytes: WHISPER_MODEL.bytes,
+  };
 
   const panels = new WeakMap<ToolRuntime, ReturnType<typeof createAiPanel>>();
 
@@ -190,8 +216,12 @@ const tool = getTool('audio-transcriber');
       const panel = panels.get(runtime);
       const root = runtime.root;
 
+      const choice =
+        root.querySelector<HTMLSelectElement>('[data-control="language"]')?.value ?? 'auto';
       const result = await transcribe(ctx.buffer, {
         signal: ctx.signal,
+        model: WHISPER_MODEL,
+        language: languageFor(lookup().locale, choice as Locale | 'auto'),
         // Times are needed even here, because paragraph breaks come from the gaps
         // between segments.
         timestamps: true,
