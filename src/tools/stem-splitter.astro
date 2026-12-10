@@ -1,0 +1,294 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import AiSetup from '../components/AiSetup.astro';
+import RunAction from '../components/RunAction.astro';
+import StemPanel from '../components/StemPanel.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './stem-splitter.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('stem-splitter');
+---
+
+{/* No export bar: the mixer is the one download surface. It has a per-stem
+    arrow, a mix button and its own format picker, and a second big Download
+    underneath all of that was producing four ways to save one result. */}
+<ToolShell tool={tool} exportBar={false}>
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.title}</span>
+      <span class="hint">{strings.hint}</span>
+    </div>
+
+    <div class="field controls__full">
+      <div class="stem-picks">
+        <label class="switch">
+          <input type="checkbox" data-control="vocals" checked />
+          {strings.vocals}
+        </label>
+        <label class="switch">
+          <input type="checkbox" data-control="drums" checked />
+          {strings.drums}
+        </label>
+        <label class="switch">
+          <input type="checkbox" data-control="bass" />
+          {strings.bass}
+        </label>
+        <label class="switch">
+          <input type="checkbox" data-control="other" />
+          {strings.other}
+        </label>
+      </div>
+      <p class="hint" data-stem-cost></p>
+    </div>
+
+    <AiSetup
+      bytes={0}
+      what={strings.aiWhat}
+      speed={strings.aiSpeed}
+    />
+
+    <RunAction
+      icon="cards-three"
+      label={strings.runLabel}
+      busy={strings.runBusy}
+      hint={strings.runHint}
+      done={strings.runDone}
+    />
+
+    <StemPanel />
+  </div>
+</ToolShell>
+
+<style>
+  .stem-picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s3) var(--s5);
+  }
+</style>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { lookup, plural, toolText } from '../lib/i18n';
+  import type { ToolRuntime } from '../lib/tool';
+  import { createAiPanel } from '../lib/ai/panel';
+  import { separate } from '../lib/ai/separate';
+  import { KUIELAB } from '../lib/ai/models';
+  import type { MdxModel } from '../lib/ai/models';
+  import { duration as fmtDuration, filesize, baseName } from '../lib/format';
+  import { mountStemPanel } from '../lib/ai/stem-panel';
+  import { outstandingBytes } from '../lib/ai/store';
+
+  /** Display order, which is the order people think about a band in. */
+  const STEMS: { key: 'vocals' | 'drums' | 'bass' | 'other'; name: string; lower: string }[] = [
+    { key: 'vocals', name: toolText('vocals'), lower: toolText('vocalsLower') },
+    { key: 'drums', name: toolText('drums'), lower: toolText('drumsLower') },
+    { key: 'bass', name: toolText('bass'), lower: toolText('bassLower') },
+    { key: 'other', name: toolText('other'), lower: toolText('otherLower') },
+  ];
+
+  const panels = new WeakMap<ToolRuntime, ReturnType<typeof createAiPanel>>();
+
+  const tool = createTool({
+    suffix: toolText('suffix'),
+    defaultFormat: 'wav',
+
+    agent: {
+      name: 'set_stems',
+      description:
+        'Tick or untick the stems to separate: vocals, drums, bass and other. Each ticked stem is a separate 28 MB AI model download (saved after the first time) and a separate pass over the audio of roughly the length of the track, so the cost line under the checkboxes updates at once. The stems are produced only when the person presses Split; nothing is downloaded or saved by this call.',
+      params: [
+        {
+          key: 'vocals',
+          description: 'Separate the vocals stem.',
+          type: 'boolean',
+        },
+        {
+          key: 'drums',
+          description: 'Separate the drums stem, the most reliable of the four.',
+          type: 'boolean',
+        },
+        {
+          key: 'bass',
+          description:
+            'Separate the bass stem. Its model is the largest and the most likely to run out of memory on a long track.',
+          type: 'boolean',
+        },
+        {
+          key: 'other',
+          description:
+            'Separate the "other" stem: everything that is not vocals, drums or bass, such as guitars, keys and synths. The weakest of the four.',
+          type: 'boolean',
+        },
+      ],
+    },
+
+    onReady(ctx, runtime) {
+      const root = runtime.root;
+      const cost = root.querySelector<HTMLElement>('[data-stem-cost]');
+
+      /**
+       * The panel has to be rebuilt whenever the selection changes, because which
+       * models it is responsible for is the selection.
+       */
+      const rebuild = (): void => {
+        const chosen = STEMS.filter((stem) => runtime.flag(stem.key));
+        panels.set(
+          runtime,
+          createAiPanel(
+            root.querySelector<HTMLElement>('[data-ai-setup]'),
+            chosen.map((stem) => KUIELAB[stem.key]),
+            {
+              download: toolText('settingUp'),
+              start: toolText('starting'),
+              work: toolText('splitting'),
+            }
+          )
+        );
+        void describe(chosen);
+      };
+
+      /**
+       * Say what this selection will cost before it is paid, in both dimensions
+       * people care about: bytes to fetch and minutes to wait.
+       */
+      const describe = async (
+        chosen: { key: 'vocals' | 'drums' | 'bass' | 'other'; name: string }[]
+      ): Promise<void> => {
+        if (!cost) return;
+        if (chosen.length === 0) {
+          cost.textContent = toolText('pickOne');
+          return;
+        }
+        const models = chosen.map((stem) => KUIELAB[stem.key]);
+        const pending = await outstandingBytes(models);
+        // One pass per stem at roughly real time, which is the figure that decides
+        // whether somebody starts this at all.
+        const estimate = ctx.buffer.duration * chosen.length;
+        const one = plural(lookup().locale, chosen.length, { one: 'One', other: 'Other' });
+        cost.textContent = toolText(pending > 0 ? `costPaid${one}` : `costFree${one}`, {
+          n: chosen.length,
+          size: filesize(pending),
+          duration: fmtDuration(estimate),
+        });
+      };
+
+      for (const stem of STEMS) {
+        root
+          .querySelector<HTMLInputElement>(`[data-control="${stem.key}"]`)
+          ?.addEventListener('change', rebuild);
+      }
+      rebuild();
+    },
+
+    async process(ctx) {
+      const runtime = tool;
+      if (!runtime) throw new Error('tool not ready');
+
+      const chosen = STEMS.filter((stem) => runtime.flag(stem.key));
+      if (chosen.length === 0) {
+        throw new Error(toolText('pickOneFirst'));
+      }
+
+      const panel = panels.get(runtime);
+      await panel?.ensure(ctx.signal);
+
+      const outputs: { id: string; name: string; buffer: AudioBuffer }[] = [];
+      const failed: string[] = [];
+
+      for (let i = 0; i < chosen.length; i += 1) {
+        const stem = chosen[i]!;
+        const model: MdxModel = KUIELAB[stem.key];
+        const label = toolText('stemProgress', { stem: stem.name, i: i + 1, n: chosen.length });
+
+        /**
+         * One stem failing does not lose the others.
+         *
+         * Each stem is an independent model and an independent pass, and the one
+         * most likely to fail is the one most likely to exhaust memory (bass, whose
+         * transform is the largest). Throwing the whole run away because the fourth
+         * pass died means throwing away three that took minutes and worked. A
+         * cancel still stops everything, because that is what was asked for.
+         */
+        try {
+          const result = await separate(
+            ctx.buffer,
+            model,
+            { primary: true, complement: false },
+            {
+              signal: ctx.signal,
+              onStage: (stage) => {
+                if (stage.phase === 'separating') {
+                  panel?.setPhase(label, stage.ratio);
+                  // Overall progress spans every stem, not just the current one,
+                  // so the bar does not restart four times.
+                  ctx.progress(
+                    (i + (stage.ratio ?? 0)) / chosen.length,
+                    toolText('separatingStem', { label })
+                  );
+                } else if (stage.phase === 'downloading') {
+                  ctx.progress(i / chosen.length, toolText('downloadingStem', { stem: stem.lower }));
+                } else if (stage.phase === 'starting') {
+                  panel?.setPhase(toolText('loadingStem', { stem: stem.lower }), null);
+                  ctx.progress(i / chosen.length, toolText('loadingStem', { stem: stem.lower }));
+                } else if (stage.phase === 'finishing') {
+                  ctx.progress((i + 1) / chosen.length, toolText('writingStem', { stem: stem.lower }));
+                }
+              },
+            }
+          );
+
+          if (result.primary) {
+            outputs.push({ id: stem.key, name: stem.name, buffer: result.primary });
+          } else {
+            failed.push(stem.name);
+          }
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'AbortError') throw error;
+          failed.push(stem.name);
+          // Keep the reason in the console for anyone who goes looking; the page
+          // gets the short version below.
+          console.error(`${stem.name} stem failed`, error);
+        }
+      }
+
+      panel?.finish();
+
+      if (outputs.length === 0) {
+        throw new Error(
+          failed.length === 1
+            ? toolText('failedOneError', {
+                stem: STEMS.find((stem) => stem.name === failed[0])?.lower ?? failed[0]!,
+              })
+            : toolText('failedAllError')
+        );
+      }
+
+      if (failed.length > 0) {
+        runtime.showNote(
+          toolText(failed.length === 1 ? 'failedOneNote' : 'failedOtherNote', {
+            stems: failed.join(toolText('joiner')),
+          }),
+          'warn'
+        );
+      }
+
+      // The panel is the point of this tool. Four separate downloads tell you
+      // nothing about whether the split worked; soloing the bass and hearing
+      // whether the kick came with it tells you immediately.
+      // "mixer" explicitly: ToolShell renders a second, listen-only panel (the
+      // result strip) on every tool, and a bare [data-stem-panel] could match it.
+      mountStemPanel(runtime.root.querySelector<HTMLElement>('[data-stem-panel="mixer"]'), outputs, {
+        baseName: baseName(ctx.files[0]?.name ?? 'track'),
+        onError: (message) => runtime.showNote(message, 'warn'),
+      });
+
+      return outputs.map((output) => ({ name: output.name, buffer: output.buffer }));
+    },
+  });
+</script>

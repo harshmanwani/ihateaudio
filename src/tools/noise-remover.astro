@@ -1,0 +1,163 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import RunAction from '../components/RunAction.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './noise-remover.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('noise-remover');
+---
+
+<ToolShell tool={tool} action={strings.action}>
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.title}</span>
+      <span class="hint">{strings.hint}</span>
+    </div>
+
+    <div class="field">
+      <label class="label" for="nr-amount">
+        {strings.strength}
+        <span class="label__value" data-out="amount">100%</span>
+      </label>
+      <div class="slider-row">
+        <input
+          class="slider"
+          id="nr-amount"
+          data-control="amount"
+          type="range"
+          min="0"
+          max="100"
+          step="5"
+          value="100"
+        />
+        <input
+          class="num"
+          data-control="amount-num"
+          type="number"
+          min="0"
+          max="100"
+          step="5"
+          value="100"
+          aria-label={strings.strengthAria}
+        />
+      </div>
+      <p class="hint">{strings.strengthHint}</p>
+    </div>
+
+    <RunAction
+      icon="wind"
+      label={strings.runLabel}
+      busy={strings.runBusy}
+      hint={strings.runHint}
+      done={strings.runDone}
+    />
+
+    <div class="note note--info controls__full" data-report hidden>
+      <div class="note__body" data-report-text></div>
+    </div>
+  </div>
+</ToolShell>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { toolText } from '../lib/i18n';
+  import { denoise, reductionDb } from '../lib/ai/denoise';
+
+  const tool = createTool({
+    suffix: toolText('suffix'),
+    defaultFormat: 'wav',
+
+    agent: {
+      name: 'set_noise_reduction',
+      description:
+        'Set the cleanup strength for the AI denoiser, as a percentage from 0 to 100 in steps of 5. Full strength removes the most steady background noise; backing off blends the original back in, which sounds more natural when the room is part of the recording. Moves the visible slider only: the cleaned result is produced when the person presses Clean or when render_preview is called, and nothing is saved.',
+      params: [
+        {
+          key: 'strength',
+          control: 'amount',
+          description:
+            'Cleanup strength in percent, 0 to 100 in steps of 5. 100 removes the most noise; 70 to 80 keeps some body in a voice that sounds thin at full strength.',
+          type: 'number',
+          min: 0,
+          max: 100,
+        },
+      ],
+    },
+
+    onReady(_ctx, runtime) {
+      const root = runtime.root;
+      const slider = root.querySelector<HTMLInputElement>('[data-control="amount"]');
+      const num = root.querySelector<HTMLInputElement>('[data-control="amount-num"]');
+      const out = root.querySelector<HTMLElement>('[data-out="amount"]');
+      const report = root.querySelector<HTMLElement>('[data-report]');
+
+      const paint = (): void => {
+        if (!slider) return;
+        const min = Number(slider.min);
+        const max = Number(slider.max);
+        const span = max - min || 1;
+        slider.style.setProperty('--pct', `${((Number(slider.value) - min) / span) * 100}%`);
+        if (out) out.textContent = `${slider.value}%`;
+      };
+
+      slider?.addEventListener('input', () => {
+        if (num) num.value = slider.value;
+        paint();
+      });
+      num?.addEventListener('input', () => {
+        if (slider) slider.value = num.value;
+        paint();
+      });
+
+      /**
+       * A strength change makes the report stale along with the result the
+       * runtime is already discarding, so the card goes too. `change` rather
+       * than `input`, matching when the runtime invalidates.
+       */
+      const stale = (): void => {
+        if (report) report.hidden = true;
+      };
+      slider?.addEventListener('change', stale);
+      num?.addEventListener('change', stale);
+
+      paint();
+    },
+
+    async process(ctx) {
+      const runtime = tool;
+      const amount = (runtime?.value('amount', 100) ?? 100) / 100;
+
+      const cleaned = await denoise(ctx.buffer, {
+        amount,
+        signal: ctx.signal,
+        onProgress: (ratio) => ctx.progress(ratio, toolText('cleaning')),
+      });
+
+      // The result gets its own player under the controls: the original stays in
+      // the main transport, the cleaned version lands here, and comparing them is
+      // playing one then the other.
+      runtime?.showResult(cleaned, toolText('resultLabel'));
+
+      // A number is more use than a tick: it says whether anything was actually
+      // there to remove, which is the question people have when a recording still
+      // sounds noisy afterwards.
+      const removed = reductionDb(ctx.buffer, cleaned);
+      const report = runtime?.root.querySelector<HTMLElement>('[data-report]');
+      const text = runtime?.root.querySelector<HTMLElement>('[data-report-text]');
+      if (text) {
+        text.textContent =
+          removed < 0.3
+            ? toolText('reportNothing')
+            : toolText('reportRemoved', { db: removed.toFixed(1) });
+      }
+      if (report) report.hidden = false;
+
+      return cleaned;
+    },
+  });
+</script>

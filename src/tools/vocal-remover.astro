@@ -1,0 +1,156 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import AiSetup from '../components/AiSetup.astro';
+import RunAction from '../components/RunAction.astro';
+import StemPanel from '../components/StemPanel.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './vocal-remover.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('vocal-remover');
+---
+
+{/* No export bar: the mixer's per-stem arrows and mix button are the download
+    surface, with the format picker beside them. */}
+<ToolShell tool={tool} exportBar={false}>
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.title}</span>
+      <span class="hint">{strings.hint}</span>
+    </div>
+
+    <AiSetup
+      bytes={tool.modelBytes ?? 0}
+      what={strings.aiWhat}
+      speed={strings.aiSpeed}
+    />
+
+    <RunAction
+      icon="microphone-slash"
+      label={strings.runLabel}
+      busy={strings.runBusy}
+      hint={strings.runHint}
+      done={strings.runDone}
+    />
+
+    {/* Both halves come out of the one pass, so the panel below always shows
+        both. There is no option to skip the vocal because there is nothing to
+        save by skipping it — and hearing the two against each other is how you
+        judge whether the separation actually worked. */}
+    <StemPanel />
+  </div>
+</ToolShell>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { toolText } from '../lib/i18n';
+  import { createAiPanel } from '../lib/ai/panel';
+  import { separate } from '../lib/ai/separate';
+  import { INST_HQ3 } from '../lib/ai/models';
+  import { duration as fmtDuration, baseName } from '../lib/format';
+  import { mountStemPanel } from '../lib/ai/stem-panel';
+  import type { ToolRuntime } from '../lib/tool';
+
+  /**
+   * Declared before createTool rather than after it: onReady only runs once a file
+   * is dropped, so a declaration below would happen to work, but relying on that
+   * ordering is the kind of thing that breaks the moment anything is refactored.
+   *
+   * Keyed by runtime rather than being a single value because onReady runs again
+   * for every file decoded, and only the newest panel should be the one this
+   * tool asks to fetch. Note that the markup itself survives — a reset hides the
+   * workspace rather than replacing it — so the setup button is the same button
+   * each time. Detaching the previous build's listener from it is createAiPanel's
+   * job, not this map's.
+   */
+  const panels = new WeakMap<ToolRuntime, ReturnType<typeof createAiPanel>>();
+
+  const tool = createTool({
+    suffix: toolText('suffix'),
+    defaultFormat: 'wav',
+
+    onReady(ctx, runtime) {
+      const panel = createAiPanel(
+        runtime.root.querySelector<HTMLElement>('[data-ai-setup]'),
+        [INST_HQ3],
+        {
+          download: toolText('settingUp'),
+          start: toolText('starting'),
+          work: toolText('separating'),
+        }
+      );
+      panels.set(runtime, panel);
+
+      // Long tracks are the main way this goes wrong, so say so before the click
+      // rather than after four minutes of waiting.
+      if (ctx.buffer.duration > 480) {
+        runtime.showNote(
+          toolText('longTrack', { duration: fmtDuration(ctx.buffer.duration) }),
+          'warn'
+        );
+      }
+    },
+
+    async process(ctx) {
+      const runtime = tool;
+      if (!runtime) throw new Error('tool not ready');
+      const panel = panels.get(runtime);
+
+      await panel?.ensure(ctx.signal);
+
+      const result = await separate(
+        ctx.buffer,
+        INST_HQ3,
+        { primary: true, complement: true },
+        {
+          signal: ctx.signal,
+          onStage: (stage) => {
+            if (stage.phase === 'separating') {
+              panel?.setPhase(toolText('separating'), stage.ratio);
+              ctx.progress(stage.ratio ?? 0, toolText('separating'));
+            } else if (stage.phase === 'downloading') {
+              ctx.progress(stage.ratio ?? 0, toolText('downloadingModel'));
+            } else if (stage.phase === 'starting') {
+              panel?.setPhase(toolText('starting'), null);
+              ctx.progress(0, toolText('starting'));
+            } else if (stage.phase === 'finishing') {
+              panel?.setPhase(toolText('writing'), null);
+              ctx.progress(1, toolText('writing'));
+            }
+          },
+        }
+      );
+
+      panel?.finish();
+
+      if (!result.primary || !result.complement) {
+        throw new Error('separation produced nothing');
+      }
+
+      // The panel is the real result. It lets both halves be heard against each
+      // other, soloed, balanced and downloaded — which is the only way to judge
+      // whether the separation worked, and is far more use than two files landing
+      // in the downloads folder. The instrumental row's arrow is the download
+      // most people came for.
+      mountStemPanel(
+        // "mixer" explicitly: ToolShell renders a second, listen-only panel (the
+        // result strip) on every tool, and a bare [data-stem-panel] could match it.
+        runtime.root.querySelector<HTMLElement>('[data-stem-panel="mixer"]'),
+        [
+          { id: 'instrumental', name: toolText('stemMusic'), buffer: result.primary },
+          { id: 'vocals', name: toolText('stemVocal'), buffer: result.complement },
+        ],
+        {
+          baseName: baseName(ctx.files[0]?.name ?? 'track'),
+          onError: (message) => runtime.showNote(message, 'warn'),
+        }
+      );
+
+      return result.primary;
+    },
+  });
+</script>
