@@ -158,6 +158,10 @@ export const en = {
     install: 'Install',
     notNow: 'Not now',
   },
+  home: {
+    agentFailed: 'Agent tools could not register',
+    agentReady: '{n} agent tools ready',
+  },
   runtime: {
     readingFile: 'Reading file',
     readingNamed: 'Reading {name}',
@@ -297,12 +301,12 @@ export const en = {
   },
 };
 
-
-type Widen<T> = T extends string
+/** The shape of a strings table with every literal widened to string, read-only throughout. */
+export type Widen<T> = T extends string
   ? string
   : T extends readonly (infer U)[]
-    ? Widen<U>[]
-    : { [K in keyof T]: Widen<T[K]> };
+    ? readonly Widen<U>[]
+    : { readonly [K in keyof T]: Widen<T[K]> };
 
 /** The shape every language must fill, with English values widened to string. */
 export type SharedStrings = Widen<typeof en>;

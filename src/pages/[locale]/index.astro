@@ -1,0 +1,64 @@
+---
+/** The home page in a translated language. */
+import Base from '../../layouts/Base.astro';
+import Home from '../../components/Home.astro';
+import { SITE } from '../../consts';
+import { TOOLS } from '../../data/tools';
+import { metaOf, prefixOf, type Locale } from '../../i18n/locales';
+import { homeFor } from '../../i18n/home';
+import { alternatesFor, localePath, localesWithHome, localizeTool } from '../../i18n/routes';
+
+export function getStaticPaths() {
+  return localesWithHome()
+    .filter((locale) => locale !== 'en')
+    .map((locale) => ({ params: { locale: prefixOf(locale).slice(1) }, props: { locale } }));
+}
+
+const { locale } = Astro.props as { locale: Locale };
+const home = homeFor(locale)!;
+const lang = metaOf(locale).hreflang;
+const url = (path: string) => new URL(path, SITE.url).href;
+
+const schema = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: SITE.name,
+    url: url(localePath(locale, null)),
+    description: home.description,
+    inLanguage: lang,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: home.itemListName,
+    numberOfItems: TOOLS.length,
+    itemListElement: TOOLS.map((tool, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: localizeTool(tool, locale).name,
+      url: url(localePath(locale, tool.slug)),
+    })),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    inLanguage: lang,
+    mainEntity: home.faq.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  },
+];
+---
+
+<Base
+  title={home.title}
+  description={home.description}
+  path={localePath(locale, null)}
+  schema={schema}
+  alternates={alternatesFor(null)}
+>
+  <Home home={home} />
+</Base>

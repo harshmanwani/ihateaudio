@@ -1,0 +1,491 @@
+---
+/**
+ * The home page body, shared by every language. The English page and each
+ * translated home pass their own copy; tool names, links and categories come
+ * from the registry in the page's language.
+ */
+import Icon from './Icon.astro';
+import FeaturedOn from './FeaturedOn.astro';
+import { TOOLS, toolsIn } from '../data/tools';
+import { localeOf } from '../i18n/locales';
+import { localePath, localizedCategories, localizeTool } from '../i18n/routes';
+import type { HomeCopy } from '../i18n/home/en';
+import { format } from '../lib/i18n';
+
+interface Props {
+  home: HomeCopy;
+}
+
+const { home } = Astro.props;
+const locale = localeOf(Astro.url.pathname);
+const categories = localizedCategories(locale);
+const STEP_ICONS = ['upload-simple', 'sliders-horizontal', 'download-simple'];
+
+const escapeHtml = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+---
+
+  <div class="wrap">
+    {/*
+      The sister-site pointer.
+
+      Above the hero rather than below the fold, because the people it is for
+      identify themselves in the first two seconds — they came looking for video
+      and are about to work out this is the wrong site. It is deliberately not in
+      the site's green: a different product should not look like another tool in
+      this set, and the blue is the fastest way to say so without a label.
+    */}
+    {/*
+      Campaign params rather than anything cleverer.
+
+      The two sites are separate PostHog projects, so there is no shared person
+      database to stitch a visitor across — an identity handed over in the URL
+      would land in a project that has never heard of it. Campaign params are
+      what does work: posthog-js reads them off the landing URL and attaches
+      them to the events it captures there, so supercut can segment on
+      utm_source without either side writing any code.
+
+      The referrer alone would name ihateaudio.com, but it cannot say which
+      placement sent them, and it is the first thing a browser drops. utm_content
+      is here so a second link later is distinguishable from this one.
+    */}
+    <a
+      class="crosspromo"
+      href="https://www.supercut.cc/?utm_source=ihateaudio&utm_medium=referral&utm_campaign=crosspromo&utm_content=home-hero"
+      target="_blank"
+      rel="noopener"
+      data-crosspromo
+    >
+      {/*
+        Supercut's own mark, the "Stack": three tonal-blue layers and a play
+        glyph, copied from its BrandMark component. Static here — the original
+        animates on mount and on hover through classes defined in that app's
+        stylesheet, and a mark that reaches for animations which do not exist is
+        worse than one that never moves.
+      */}
+      <span class="crosspromo__mark" aria-hidden="true">
+        <svg viewBox="0 0 128 128" width="24" height="24" focusable="false">
+          <rect x="14" y="14" width="68" height="68" rx="17" fill="#0a4099"></rect>
+          <rect x="30" y="30" width="68" height="68" rx="17" fill="#1162e0"></rect>
+          <rect x="46" y="46" width="68" height="68" rx="17" fill="#1f7afe"></rect>
+          <path
+            d="M46 62 a16 16 0 0 1 16-16 h36 a16 16 0 0 1 16 16 v3 H46 Z"
+            fill="#fff"
+            opacity="0.14"></path>
+          <path d="M73 67 q-2 -1 -2 2 v22 q0 3 2 2 l20 -11 q3 -2 0 -4 Z" fill="#fff"></path>
+        </svg>
+      </span>
+      <span class="crosspromo__text">
+        <Fragment set:html={format(escapeHtml(home.crosspromo), { site: '<strong>supercut.cc</strong>' })} />
+      </span>
+      <Icon name="arrow-up-right" size={13} class="crosspromo__go" />
+    </a>
+
+    <section class="hero">
+      <div>
+        <h1>{home.h1}</h1>
+        <p class="hero__sub">{format(home.lede, { n: TOOLS.length })}</p>
+        {/* Filled in by the script below only in a browser that hosts WebMCP. */}
+        <p class="hero__agent" data-agent-status role="status" hidden></p>
+      </div>
+      <div class="toolsearch">
+        <Icon name="magnifying-glass" size={18} />
+        <input
+          class="input"
+          type="search"
+          id="tool-search"
+          placeholder={format(home.searchPlaceholder, { n: TOOLS.length })}
+          aria-label={home.searchLabel}
+          autocomplete="off"
+        />
+      </div>
+    </section>
+
+    <div class="filters" role="group" aria-label={home.filterLabel}>
+      <button type="button" class="pill" data-filter="all" aria-pressed="true">
+        {home.all}
+      </button>
+      {
+        categories.map((category) => (
+          <button
+            type="button"
+            class:list={['pill', category.id === 'ai' && 'pill--ai']}
+            data-filter={category.id}
+            data-cat={category.id}
+            aria-pressed="false"
+          >
+            {
+              /* The AI family gets a moving wave rather than a static dot. It is
+                 the one group here that does something categorically different
+                 from the rest, and five bars that actually move say that faster
+                 than any label. Every other family keeps the quiet dot, which is
+                 what stops this reading as decoration. */
+              category.id === 'ai' ? (
+                <span class="pill__wave" aria-hidden="true">
+                  <i /><i /><i /><i /><i />
+                </span>
+              ) : (
+                <span class="pill__dot" aria-hidden="true" />
+              )
+            }
+            {category.name}
+          </button>
+        ))
+      }
+    </div>
+
+    <p class="searchempty" data-search-empty hidden>
+      {home.searchEmpty}
+    </p>
+
+    {
+      categories.map((category) => (
+        <section class="cat" data-category={category.id}>
+          <div class="cat__head">
+            <h2>{category.name}</h2>
+            <span class="cat__count">{format(home.toolCount, { n: toolsIn(category.id).length })}</span>
+          </div>
+          <p class="cat__desc">{category.blurb}</p>
+          <div class="grid">
+            {toolsIn(category.id).map((base) => localizeTool(base, locale)).map((tool) => (
+              <a
+                class="tile"
+                href={localePath(locale, tool.slug)}
+                data-tile
+                data-cat={tool.category}
+                data-search={`${tool.name} ${tool.short} ${tool.slug.replace(/-/g, ' ')} ${tool.keywords.join(' ')}`.toLowerCase()}
+              >
+                <span
+                  class:list={['tile__chip', tool.icon3d && 'tile__chip--art']}
+                  aria-hidden="true"
+                >
+                  {
+                    tool.icon3d ? (
+                      <img
+                        src={`/icons3d/${tool.slug}.png`}
+                        alt=""
+                        width="56"
+                        height="56"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    ) : (
+                      <Icon name={tool.icon} weight="duotone" size={24} />
+                    )
+                  }
+                </span>
+                <span class="tile__text">
+                  <span class="tile__name">{tool.name}</span>
+                  <span class="tile__desc">{tool.short}</span>
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+      ))
+    }
+  </div>
+
+  <!-- The tone change: launcher above, trust below. -->
+  <section class="trust" aria-labelledby="trust-heading">
+    <div class="wrap">
+      <h2 id="trust-heading">{home.trust.heading}</h2>
+      <p class="trust__lede">{home.trust.lede}</p>
+
+      <div class="trust__steps">
+        {
+          home.trust.steps.map((step, index) => (
+            <div class="trust__step">
+              <div class="trust__glyph">
+                <Icon name={STEP_ICONS[index]!} weight="duotone" size={24} />
+              </div>
+              <h3>{step.title}</h3>
+              <p>{step.body}</p>
+            </div>
+          ))
+        }
+      </div>
+
+      <div class="trust__facts">
+        {
+          home.trust.facts.map((fact) => (
+            <div class="trust__fact">
+              <strong>{fact.title}</strong>
+              <span>{fact.body}</span>
+            </div>
+          ))
+        }
+        <div class="trust__fact">
+          <strong>{home.trust.cared.title}</strong>
+          <span>
+            {home.trust.cared.body}{' '}
+            <a href="/about" hreflang={locale === 'en' ? undefined : 'en'}>{home.trust.cared.about}</a>{' '}
+            {home.trust.cared.and}{' '}
+            <a href="/privacy" hreflang={locale === 'en' ? undefined : 'en'}>{home.trust.cared.privacy}</a>.
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap homefaq">
+    <h2>{home.faqHeading}</h2>
+    <div class="faq">
+      {
+        home.faq.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <div>{item.a}</div>
+          </details>
+        ))
+      }
+    </div>
+  </div>
+
+  <FeaturedOn />
+
+<style>
+  /* ---------- supercut cross-promo ----------
+     Carries its own accent rather than the site's, because it points somewhere
+     else. Everything green on this page is a tool you can use here; this is not
+     one, and the colour is doing that work before the words are read. */
+  .crosspromo {
+    /* Supercut's own blues, taken from its brand mark rather than approximated:
+       the front layer of the stack, and the back layer for text that has to
+       carry contrast on a near-white pill. */
+    --sc: #1f7afe;
+    --sc-ink: #0a4099;
+
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    align-items: center;
+    gap: var(--s2);
+    /* Measured: with no top margin the pill sat flush against the header, and
+       the hero's own 40px of top padding put it 64px clear of the headline. A
+       matched 20px either side reads as one small piece of furniture rather
+       than a band with its own section. */
+    margin: var(--s5) auto 0;
+    padding: 6px 12px 6px 8px;
+    border-radius: 999px;
+    /* Mixed into white rather than --surface: the site's surface carries a green
+       hue, so a small share of blue over it still reads mint, which is exactly
+       the impression this pill exists to avoid. */
+    background: color-mix(in oklch, var(--sc) 11%, white);
+    color: var(--ink);
+    font-size: var(--t-ui);
+    font-weight: 500;
+    line-height: 1.3;
+    text-decoration: none;
+    position: relative;
+    isolation: isolate;
+    transition:
+      background-color var(--dur) var(--ease),
+      transform var(--dur) var(--ease);
+  }
+
+  /* A travelling highlight along the border.
+
+     The AI pill does this with a rotating conic gradient, and copying that here
+     looked broken: a conic sweeps its angle around the element's centre, so on a
+     90px circle-ish pill the arc moves evenly, but on a 340x36 one it spends
+     most of the cycle parked on the short left and right edges and then crosses
+     the long top edge in a few frames. Measured, the angle was advancing exactly
+     on schedule; it simply was not somewhere you could see it.
+
+     A linear gradient swept horizontally travels at a constant speed along the
+     long edges regardless of aspect ratio, which is what a wide pill needs. The
+     static hairline underneath means the border never disappears between
+     passes. */
+  .hero__agent {
+    margin: var(--s2) 0 0;
+    color: var(--accent-ink, var(--ink-2));
+    font-size: var(--t-small);
+    font-weight: 650;
+  }
+
+  .crosspromo + .hero {
+    padding-block-start: var(--s5);
+  }
+
+  .crosspromo::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    background:
+      linear-gradient(
+          100deg,
+          transparent 38%,
+          color-mix(in oklch, var(--sc) 60%, white) 46%,
+          var(--sc) 50%,
+          color-mix(in oklch, var(--sc) 60%, white) 54%,
+          transparent 62%
+        )
+        0 0 / 260% 100% no-repeat,
+      linear-gradient(color-mix(in oklch, var(--sc) 34%, white) 0 0);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: crosspromo-sweep 3.4s linear infinite;
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  @keyframes crosspromo-sweep {
+    from {
+      background-position:
+        160% 0,
+        0 0;
+    }
+
+    to {
+      background-position:
+        -60% 0,
+        0 0;
+    }
+  }
+
+  .crosspromo:hover {
+    background: color-mix(in oklch, var(--sc) 16%, white);
+    transform: translateY(-1px);
+  }
+
+  .crosspromo:focus-visible {
+    outline: 2px solid var(--sc);
+    outline-offset: 2px;
+  }
+
+  /* No tint or plate behind the mark: it is already a stack of rounded squares,
+     and putting it inside a fourth one reads as a mistake. */
+  .crosspromo__mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+
+  .crosspromo__text {
+    min-width: 0;
+  }
+
+  .crosspromo__text strong {
+    color: var(--sc-ink);
+    font-weight: 700;
+  }
+
+  .crosspromo__go {
+    flex: none;
+    color: var(--sc);
+    opacity: 0.75;
+  }
+
+  @media (max-width: 480px) {
+    .crosspromo {
+      font-size: var(--t-small);
+      padding: 5px 10px 5px 6px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .crosspromo::before {
+      animation: none;
+      background: color-mix(in oklch, var(--sc) 40%, white);
+    }
+
+    .crosspromo:hover {
+      transform: none;
+    }
+  }
+</style>
+
+<script>
+  import { track } from '../lib/track';
+  import { t } from '../lib/i18n';
+  import { registerSiteTools } from '../lib/webmcp';
+  import { siteTools } from '../lib/site-tools';
+
+  // An agent arriving on the homepage can list every tool and open one; the
+  // tool pages then register their own actions. Ordinary browsers see nothing.
+  void registerSiteTools(siteTools()).then((result) => {
+    const status = document.querySelector<HTMLElement>('[data-agent-status]');
+    if (!status || !result.supported) return;
+    status.textContent = result.error
+      ? t('home.agentFailed')
+      : t('home.agentReady', { n: result.registered });
+    status.hidden = false;
+  });
+
+  /*
+    The click, counted on this side too.
+
+    The campaign params tell supercut who arrived; they cannot tell this site how
+    many people set off, and the gap between those two numbers is the useful one
+    — it separates "nobody is interested" from "the link is being clicked and
+    something downstream is losing them". Carries no file data, which is the
+    only rule this event set has.
+  */
+  document
+    .querySelector<HTMLAnchorElement>('[data-crosspromo]')
+    ?.addEventListener('click', () => {
+      track('crosspromo_click', { to: 'supercut', placement: 'home-hero' });
+    });
+
+  const search = document.querySelector<HTMLInputElement>('#tool-search');
+  const tiles = Array.from(document.querySelectorAll<HTMLElement>('[data-tile]'));
+  const sections = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-category]')
+  );
+  const pills = Array.from(document.querySelectorAll<HTMLElement>('[data-filter]'));
+  const empty = document.querySelector<HTMLElement>('[data-search-empty]');
+
+  let activeCategory = 'all';
+
+  // Token match: every word the user typed must appear somewhere in the
+  // tile's haystack (name, description, slug, synonyms). This is what makes
+  // "mp4 to mp3" or "remove background noise" land on the right tool.
+  const matches = (haystack: string, query: string): boolean => {
+    if (query === '') return true;
+    return query
+      .split(/\s+/)
+      .filter(Boolean)
+      .every((word) => haystack.includes(word));
+  };
+
+  const apply = (): void => {
+    const query = (search?.value ?? '').trim().toLowerCase();
+    let visible = 0;
+
+    for (const tile of tiles) {
+      const inCategory =
+        activeCategory === 'all' || tile.dataset.cat === activeCategory;
+      const hit = inCategory && matches(tile.dataset.search ?? '', query);
+      tile.hidden = !hit;
+      if (hit) visible += 1;
+    }
+
+    for (const section of sections) {
+      const any = section.querySelectorAll('[data-tile]:not([hidden])').length;
+      section.hidden = any === 0;
+    }
+
+    if (empty) empty.hidden = visible > 0;
+  };
+
+  search?.addEventListener('input', apply);
+
+  for (const pill of pills) {
+    pill.addEventListener('click', () => {
+      activeCategory = pill.dataset.filter ?? 'all';
+      for (const other of pills) {
+        other.setAttribute('aria-pressed', String(other === pill));
+      }
+      apply();
+    });
+  }
+</script>

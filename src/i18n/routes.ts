@@ -10,6 +10,7 @@ import { CATEGORIES, TOOLS, type CategoryMeta, type Tool } from '../data/tools';
 import { LOCALES, prefixOf, type Locale } from './locales';
 import { strings } from './ui';
 import type { ToolLocale } from './tools/types';
+import { homeFor } from './home';
 
 const modules = import.meta.glob<{ default: ToolLocale }>('./tools/*/*.ts', {
   eager: true,
@@ -28,9 +29,11 @@ for (const [path, mod] of Object.entries(modules)) {
   CONTENT.get(locale)!.set(englishSlug, mod.default);
 }
 
-/** Locales with a home page. A language gets one as soon as it has any tool. */
+/** Locales with a home page: its home copy exists and it has at least one tool. */
 export function localesWithHome(): Locale[] {
-  return LOCALES.filter((l) => l.code === 'en' || CONTENT.has(l.code)).map((l) => l.code);
+  return LOCALES.filter(
+    (l) => l.code === 'en' || (CONTENT.has(l.code) && homeFor(l.code) !== undefined)
+  ).map((l) => l.code);
 }
 
 export function contentFor(locale: Locale, englishSlug: string): ToolLocale | undefined {
@@ -48,7 +51,7 @@ export function localePages(): { locale: Locale; englishSlug: string; content: T
 
 export function hasPage(locale: Locale, englishSlug: string | null): boolean {
   if (locale === 'en') return true;
-  if (englishSlug === null) return CONTENT.has(locale);
+  if (englishSlug === null) return localesWithHome().includes(locale);
   return Boolean(contentFor(locale, englishSlug));
 }
 
@@ -57,7 +60,9 @@ export function hasPage(locale: Locale, englishSlug: string | null): boolean {
  * English path when that language has no such page, so a link is never dead.
  */
 export function localePath(locale: Locale, englishSlug: string | null): string {
-  if (englishSlug === null) return locale === 'en' ? '/' : prefixOf(locale);
+  if (englishSlug === null) {
+    return locale === 'en' || !hasPage(locale, null) ? '/' : prefixOf(locale);
+  }
   const content = locale === 'en' ? undefined : contentFor(locale, englishSlug);
   return content ? `${prefixOf(locale)}/${content.slug}` : `/${englishSlug}`;
 }
