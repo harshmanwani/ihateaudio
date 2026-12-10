@@ -46,7 +46,7 @@ import {
   type AgentManifest,
   type ParamValue,
 } from './agent';
-import { navigateSoon, resolveTool, siteTools } from './site-tools';
+import { navigateSoon, pageLocale, pageUrlOf, resolveTool, siteTools } from './site-tools';
 
 export interface Selection {
   start: number;
@@ -1677,10 +1677,11 @@ export class ToolRuntime {
         const name = original ? source : outputName(source, this.config.suffix, 'wav');
         const blob = await exportAudio(buffer, 'wav', { bitDepth: this.bitDepth() });
         await stashForNextTool(blob, name);
-        navigateSoon(target.url);
+        const url = pageUrlOf(target, pageLocale());
+        navigateSoon(url);
         return textResult({
           sentTo: target.slug,
-          opening: target.url,
+          opening: url,
           file: { name, bytes: blob.size },
           durationSec: round(buffer.duration),
           note: 'Rendered losslessly and handed to the next tool. The page is opening it now; call inspect_audio there.',

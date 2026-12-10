@@ -15,7 +15,11 @@ import { DESTINATIONS } from '../lib/audio/fit';
 import { localeOf } from '../i18n/locales';
 import { strings } from '../i18n/ui';
 
-const s = strings(localeOf(Astro.url.pathname)).send;
+const table = strings(localeOf(Astro.url.pathname));
+const s = table.send;
+// The destination facts live in fit.ts in English; the words shown come from
+// the page's language table, keyed by the same ids.
+const words = table.sendRuntime;
 
 interface Props {
   /** Key into DESTINATIONS. */
@@ -31,7 +35,7 @@ if (!dest) throw new Error(`SendPanel: no destination "${destination}"`);
   <div class="controls__head">
     <span class="controls__title">{s.title}</span>
     {/* Stated as a fact about the destination, so it stays true after a file lands. */}
-    <span class="hint" data-send-hint>{dest.hint}</span>
+    <span class="hint" data-send-hint>{words.destinations[destination as keyof typeof words.destinations]?.hint ?? dest.hint}</span>
   </div>
 
   {
@@ -42,7 +46,9 @@ if (!dest) throw new Error(`SendPanel: no destination "${destination}"`);
         </label>
         <select class="select" id="ceiling" data-control="ceiling">
           {dest.ceilings.map((ceiling) => (
-            <option value={ceiling.id}>{ceiling.label}</option>
+            <option value={ceiling.id}>
+              {words.ceilings[ceiling.id as keyof typeof words.ceilings]?.label ?? ceiling.label}
+            </option>
           ))}
         </select>
         <p class="hint" data-ceiling-note />

@@ -111,7 +111,7 @@ export async function encodeMp3(
       reject(
         audioError(
           'encode-failed',
-          'The MP3 encoder failed to load. Check your connection and reload, or export as WAV instead.'
+          { key: 'mp3EncoderLoad' }
         )
       );
     };

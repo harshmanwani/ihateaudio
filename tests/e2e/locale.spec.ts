@@ -135,3 +135,41 @@ test.describe('a translated tool at work', () => {
     });
   }
 });
+
+test.describe('send pages', () => {
+  for (const [code, table] of [
+    ['es', es],
+    ['de', de],
+  ] as const) {
+    test(`${code}: the destination hint and limits are in the page language`, async ({ page }) => {
+      const path = localePathOf(code, 'send-audio-by-email');
+      test.skip(!path, `no ${code} email page`);
+      await page.goto(path!);
+      await expect(page.locator('[data-send-hint]')).toHaveText(table.sendRuntime.destinations.email.hint);
+      const options = await page.locator('[data-control="ceiling"] option').allTextContents();
+      expect(options).toEqual(
+        (['gmail', 'outlook', 'work'] as const).map((id) => table.sendRuntime.ceilings[id].label)
+      );
+    });
+  }
+});
+
+test.describe('translated home search', () => {
+  // Each word appears only with its accent in that tool's card, so the bare
+  // spelling finds it only if the search folds accents on both sides.
+  const cases = [
+    ['es', 'silence-remover', 'grabacion'],
+    ['de', 'audio-trimmer', 'kurzen'],
+    ['fr', 'audio-splitter', 'duree'],
+  ] as const;
+  for (const [code, slug, query] of cases) {
+    test(`${code}: "${query}" finds the tool without its accent`, async ({ page }) => {
+      const home = LOCALE_HOMES.find((h) => h.locale === code);
+      const target = localePathOf(code, slug);
+      test.skip(!home || !target, `no ${code} home`);
+      await page.goto(home!.path);
+      await page.fill('#tool-search', query);
+      await expect(page.locator(`[data-tile][href="${target}"]`)).toBeVisible();
+    });
+  }
+});

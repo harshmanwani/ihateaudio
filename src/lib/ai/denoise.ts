@@ -90,7 +90,7 @@ function module(): Promise<RnnoiseModule> {
     const url = hasSimd() ? rnnoiseSimdWasmUrl : rnnoiseWasmUrl;
     const response = await fetch(url);
     if (!response.ok) {
-      throw new Error(`Could not load the denoiser (HTTP ${response.status}).`);
+      throw new KeyedError('denoiserLoad', { status: response.status });
     }
     return loadRnnoise(await response.arrayBuffer());
   })().catch((error: unknown) => {

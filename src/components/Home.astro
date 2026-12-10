@@ -23,6 +23,10 @@ const STEP_ICONS = ['upload-simple', 'sliders-horizontal', 'download-simple'];
 
 const escapeHtml = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Lower case without accents: the search compares folded text on both sides. */
+const fold = (text: string): string =>
+  text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 ---
 
   <div class="wrap">
@@ -153,7 +157,7 @@ const escapeHtml = (text: string): string =>
                 href={localePath(locale, tool.slug)}
                 data-tile
                 data-cat={tool.category}
-                data-search={`${tool.name} ${tool.short} ${tool.slug.replace(/-/g, ' ')} ${tool.keywords.join(' ')}`.toLowerCase()}
+                data-search={fold(`${tool.name} ${tool.short} ${tool.slug.replace(/-/g, ' ')} ${tool.keywords.join(' ')}`)}
               >
                 <span
                   class:list={['tile__chip', tool.icon3d && 'tile__chip--art']}
@@ -449,6 +453,9 @@ const escapeHtml = (text: string): string =>
   // Token match: every word the user typed must appear somewhere in the
   // tile's haystack (name, description, slug, synonyms). This is what makes
   // "mp4 to mp3" or "remove background noise" land on the right tool.
+  const fold = (text: string): string =>
+    text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
   const matches = (haystack: string, query: string): boolean => {
     if (query === '') return true;
     return query
@@ -458,7 +465,8 @@ const escapeHtml = (text: string): string =>
   };
 
   const apply = (): void => {
-    const query = (search?.value ?? '').trim().toLowerCase();
+    // Folded like the haystack, so "cancion" finds "canción" and back.
+    const query = fold((search?.value ?? '').trim());
     let visible = 0;
 
     for (const tile of tiles) {

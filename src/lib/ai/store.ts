@@ -174,7 +174,7 @@ export async function loadModel(
 
     const response = await fetch(url, { signal: options.signal });
     if (!response.ok) {
-      throw new Error(`Could not download ${asset.file} (HTTP ${response.status}).`);
+      throw new KeyedError('download', { file: asset.file, status: response.status });
     }
 
     const bytes = await readWithProgress(response, asset.bytes, options);

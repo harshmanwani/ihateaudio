@@ -21,6 +21,7 @@
  * anything else.
  */
 import { KeyedError } from '../audio/errors';
+import { workerError } from './worker-errors';
 import { resampleChannel } from '../audio/resample';
 import { MODELS_VERSION, WHISPER, type WhisperModel } from './models';
 import { TRANSFORMERS_VERSION } from './transformers-version';
@@ -194,7 +195,7 @@ export async function transcribe(
     const onError = (event: ErrorEvent): void => {
       cleanup();
       resetWorker();
-      reject(event.message ? new Error(event.message) : new KeyedError('transcriberFailed'));
+      reject(event.message ? workerError('transcriberFailed', event.message) : new KeyedError('transcriberFailed'));
     };
 
     const onMessage = (event: MessageEvent<WorkerMessage & { id: number }>): void => {
@@ -221,7 +222,7 @@ export async function transcribe(
 
       if (message.type === 'error') {
         resetWorker();
-        reject(new Error(message.message));
+        reject(workerError('transcriptionFailed', message.message));
         return;
       }
 

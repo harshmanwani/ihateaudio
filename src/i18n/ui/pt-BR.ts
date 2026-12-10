@@ -289,6 +289,8 @@ export default {
         'O conversor foi baixado, mas não inicia neste aparelho. MP3 e WAV funcionam sem ele.',
       converterDidNotStart:
         'O conversor foi baixado, mas não iniciou. Aperte o botão de novo para tentar outra vez: ele não será baixado de novo. MP3 e WAV funcionam sem ele.',
+      mp3EncoderLoad: 'O codificador MP3 não carregou. Confira sua conexão e recarregue a página, ou exporte em WAV.',
+      wavTooBig: 'Um arquivo WAV não pode passar de 4 GB. Exporte em MP3, ou divida o arquivo antes.',
       aacLoad:
         'Não foi possível carregar o codificador AAC. Confira sua conexão e aperte o botão de novo, ou escolha MP3.',
       browsersCantDecode:
@@ -314,6 +316,13 @@ export default {
         '{file} não foi baixado corretamente (o checksum não confere). Confira sua conexão e tente de novo.',
       stemEncode: 'Não foi possível codificar essa faixa.',
       stemMix: 'Não foi possível mixar essas faixas.',
+      outOfMemory: 'A memória acabou no meio do processo. A faixa é longa demais para o navegador guardar inteira. Tente um trecho menor ou feche outras abas.',
+      wasmBlocked: 'O mecanismo de IA não conseguiu iniciar neste navegador. Ele precisa de WebAssembly, que todo navegador atual tem, então quase sempre uma extensão está bloqueando.',
+      separationFailed: 'A separação falhou. Tente de novo, ou use um trecho menor.',
+      transcriptionFailed: 'A transcrição falhou. Tente de novo, ou use um arquivo menor.',
+      download: 'Não foi possível baixar {file} (HTTP {status}). Confira sua conexão e tente de novo.',
+      denoiserLoad: 'Não foi possível carregar o redutor de ruído (HTTP {status}). Confira sua conexão e tente de novo.',
+      nothingAudible: 'Não há nada audível para mixar. Ative pelo menos uma faixa de novo.',
     },
   },
   aiPanel: {

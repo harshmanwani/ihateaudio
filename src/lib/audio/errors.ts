@@ -121,6 +121,9 @@ export const ERROR_FIXES = {
       'The converter downloaded but will not start on this device. MP3 and WAV work without it.',
     converterDidNotStart:
       'The converter downloaded but did not start. Press the button again to retry: it will not download again. MP3 and WAV work without it.',
+    mp3EncoderLoad:
+      'The MP3 encoder failed to load. Check your connection and reload, or export as WAV instead.',
+    wavTooBig: 'WAV files cannot exceed 4 GB. Export as MP3, or split the file first.',
     aacLoad:
       'The AAC encoder failed to load. Check your connection and press the button again, or choose MP3 instead.',
     browsersCantDecode:
@@ -203,6 +206,15 @@ export const AI_ERRORS = {
     checksum: '{file} did not download correctly (checksum mismatch). Check your connection and try again.',
     stemEncode: 'Could not encode that stem.',
     stemMix: 'Could not mix those stems down.',
+    outOfMemory:
+      'Ran out of memory partway through. This track is long enough that the browser could not hold it all. Try a shorter section, or close other tabs.',
+    wasmBlocked:
+      'The AI engine could not start in this browser. It needs WebAssembly, which every current browser has, so this is usually an extension blocking it.',
+    separationFailed: 'Separation failed. Try again, or try a shorter section.',
+    transcriptionFailed: 'Transcription failed. Try again, or try a shorter file.',
+    download: 'Could not download {file} (HTTP {status}). Check your connection and try again.',
+    denoiserLoad: 'Could not load the denoiser (HTTP {status}). Check your connection and try again.',
+    nothingAudible: 'Nothing is audible to mix down. Turn at least one stem back on.',
   };
 
 export type AiErrorKey = keyof typeof AI_ERRORS;
@@ -214,9 +226,11 @@ export type AiErrorKey = keyof typeof AI_ERRORS;
 export class KeyedError extends Error {
   constructor(
     readonly copyKey: AiErrorKey,
-    readonly params?: Params
+    readonly params?: Params,
+    /** A library's own words, English, kept for the error report only. */
+    detail?: string
   ) {
-    super(format(AI_ERRORS[copyKey], params));
+    super(format(AI_ERRORS[copyKey], params) + (detail ? ` (${detail})` : ''));
   }
 }
 

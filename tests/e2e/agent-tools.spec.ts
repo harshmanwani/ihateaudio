@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { localePathOf } from './locales';
 import { dropGeneratedAudio, waitForWorkspace } from './helpers';
 
 /**
@@ -169,5 +170,19 @@ test.describe('agent tools on the shared runtime', () => {
   test('a browser without a host keeps the page ordinary', async ({ page }) => {
     await page.goto('/audio-trimmer');
     await expect(page.locator('[data-agent-status]')).toBeHidden();
+  });
+});
+
+test.describe('agent hand-offs on translated pages', () => {
+  test('open_tool from a Spanish page opens the Spanish page of the target', async ({ page }) => {
+    const from = localePathOf('es', 'audio-trimmer');
+    const to = localePathOf('es', 'silence-remover');
+    test.skip(!from || !to, 'no Spanish pages');
+    await shimHost(page, 'navigator');
+    await page.goto(from!);
+    await expect.poll(() => names(page)).toContain('open_tool');
+    const result = await call(page, 'open_tool', { slug: 'silence-remover' });
+    expect(result.opening).toBe(to);
+    await page.waitForURL(`**${to}`);
   });
 });

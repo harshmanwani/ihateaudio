@@ -8,6 +8,7 @@
  * reason nothing in the output points at.
  */
 import { KeyedError } from '../audio/errors';
+import { separationError } from './worker-errors';
 import { createBuffer, resample, setChannels } from '../audio/dsp';
 import { MDX_RATE, type MdxModel, type Stem } from './models';
 import type { SeparateRequest, SeparateResponse } from './separate.worker';
@@ -167,7 +168,7 @@ export async function separate(
           onStage?.({ phase: 'separating', ratio: 0 });
         } else if (message.type === 'error') {
           finish();
-          reject(new Error(message.message));
+          reject(separationError(message.message));
         } else if (message.type === 'done') {
           finish();
           resolve({ primary: message.primary, complement: message.complement });
@@ -176,7 +177,7 @@ export async function separate(
 
       worker.addEventListener('error', (event) => {
         finish();
-        reject(event.message ? new Error(event.message) : new KeyedError('engineFailed'));
+        reject(event.message ? separationError(event.message) : new KeyedError('engineFailed'));
       });
 
       // A structured-clone failure on the way back would otherwise be silent, and

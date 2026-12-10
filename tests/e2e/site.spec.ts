@@ -93,6 +93,15 @@ test.describe('structured data', () => {
 });
 
 test.describe('languages', () => {
+  test('the agent catalog names each page action and its translated pages', async ({ request }) => {
+    const catalog = await (await request.get('/agent-tools.json')).json();
+    const withAction = catalog.tools.filter((tool: { action?: unknown }) => tool.action);
+    // 33 pages declare an agent action; losing the glob drops them all silently.
+    expect(withAction.length).toBeGreaterThan(30);
+    const trimmer = catalog.tools.find((tool: { slug: string }) => tool.slug === 'audio-trimmer');
+    expect(trimmer.localizedUrls.es).toBe('/es/cortar-audio');
+  });
+
   test('English pages carry lang, hreflang and the strings island', async ({ page }) => {
     await page.goto('/audio-trimmer');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');

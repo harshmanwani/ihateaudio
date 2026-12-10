@@ -292,6 +292,8 @@ export default {
         'Le convertisseur est téléchargé mais ne démarre pas sur cet appareil. MP3 et WAV fonctionnent sans lui.',
       converterDidNotStart:
         'Le convertisseur est téléchargé mais n’a pas démarré. Appuyez à nouveau sur le bouton pour réessayer : il ne sera pas téléchargé une deuxième fois. MP3 et WAV fonctionnent sans lui.',
+      mp3EncoderLoad: 'L’encodeur MP3 n’a pas pu se charger. Vérifiez votre connexion et rechargez la page, ou exportez en WAV.',
+      wavTooBig: 'Un fichier WAV ne peut pas dépasser 4 GB. Exportez en MP3, ou découpez le fichier avant.',
       aacLoad:
         'L’encodeur AAC n’a pas pu se charger. Vérifiez votre connexion et appuyez à nouveau sur le bouton, ou choisissez plutôt MP3.',
       browsersCantDecode:
@@ -317,6 +319,13 @@ export default {
         '{file} ne s’est pas téléchargé correctement (somme de contrôle incorrecte). Vérifiez votre connexion et réessayez.',
       stemEncode: 'Impossible d’encoder cette piste.',
       stemMix: 'Impossible de mixer ces pistes ensemble.',
+      outOfMemory: 'La mémoire a manqué en cours de route. Le morceau est trop long pour que le navigateur le garde en entier. Essayez un passage plus court ou fermez d’autres onglets.',
+      wasmBlocked: 'Le moteur d’IA n’a pas pu démarrer dans ce navigateur. Il a besoin de WebAssembly, présent dans tous les navigateurs récents, donc une extension le bloque le plus souvent.',
+      separationFailed: 'La séparation a échoué. Réessayez, ou essayez un passage plus court.',
+      transcriptionFailed: 'La transcription a échoué. Réessayez, ou essayez un fichier plus court.',
+      download: 'Impossible de télécharger {file} (HTTP {status}). Vérifiez votre connexion et réessayez.',
+      denoiserLoad: 'Impossible de charger le réducteur de bruit (HTTP {status}). Vérifiez votre connexion et réessayez.',
+      nothingAudible: 'Rien n’est audible pour le mixage. Réactivez au moins une piste.',
     },
   },
   aiPanel: {
