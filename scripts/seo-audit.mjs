@@ -92,6 +92,28 @@ for (const file of pages) {
     add('error', page, 'canonical is not absolute');
   }
 
+  // --- hreflang ---
+  // Every alternate must be a page that was built, and must list this page
+  // back: a one-way alternate is ignored by search engines.
+  const alternates = [
+    ...html.matchAll(/<link rel="alternate" hreflang="([^"]*)" href="([^"]*)"/g),
+  ].map((m) => ({ lang: m[1], href: m[2] }));
+  for (const alt of alternates) {
+    const path = alt.href.replace(/^https:\/\/[^/]+/, '') || '/';
+    const built =
+      path === '/'
+        ? existsSync(join(dist, 'index.html'))
+        : existsSync(join(dist, path, 'index.html')) || existsSync(join(dist, `${path}.html`));
+    if (!built) add('error', page, `hreflang ${alt.lang} points at ${path}, which was not built`);
+  }
+  if (alternates.length > 0 && canonical) {
+    const self = alternates.some((alt) => alt.href === canonical);
+    if (!self) add('error', page, 'hreflang set does not include the page itself');
+    if (!alternates.some((alt) => alt.lang === 'x-default')) {
+      add('error', page, 'hreflang set has no x-default');
+    }
+  }
+
   // --- social ---
   const ogImage = pick(html, /<meta property="og:image" content="([^"]*)"/);
   if (!ogImage) add('error', page, 'no og:image');
