@@ -6,8 +6,10 @@ Run the audit against the built output at any time:
 npm run build && npm run seo
 ```
 
-It reads `dist/`, because what ships is what gets crawled. Current state: **44
-pages, 0 errors, 0 warnings.**
+It reads `dist/`, because what ships is what gets crawled. Current state: **256
+pages (56 English, 50 in each of Spanish, Brazilian Portuguese, German and
+French), 0 errors, 1 warning** (the English pitch-shifter description is 167
+characters).
 
 ## What is in place
 
@@ -30,7 +32,8 @@ is the most likely way this site would get flattened in search.
 | `AboutPage` / `WebPage` | about, privacy | So they are not schema-less |
 | `Article` | reference pages | They are documents, not tools |
 
-**Social cards.** 42 distinct 1200×630 PNGs in `public/og`, one per page,
+**Social cards.** 252 distinct 1200×630 PNGs in `public/og`, one per page
+(translated pages in `public/og/<folder>/`, drawn from `dist/og-locales.json`),
 generated from the registry by `scripts/generate-og-images.mjs` and regenerated
 as part of `npm run build`. Each carries its own tool name, summary, icon and
 category colour. `og:image:width`, `height`, `type` and `alt` are all declared,
@@ -92,11 +95,39 @@ font is preloaded and subset, and there is no layout shift. This is a ranking
 input the competitors cannot easily match, because it comes from the
 architecture rather than from optimisation.
 
+## Translated pages
+
+**What exists.** Every tool and the home page in four more languages: `/es/`,
+`/pt-br/`, `/de/`, `/fr/`, with translated slugs (`/es/cortar-audio`,
+`/de/audio-schneiden`). English stays at the root. Reference, legal and 404 pages
+stay English and carry no `hreflang`. `llms.txt`, `tools.json` and `/mcp` stay
+English; `tools.json` lists each tool's `localizedUrls`.
+
+**hreflang.** Each translated page and its English page list all five languages
+plus `x-default` (the English URL), as `<link rel="alternate">` in the head and as
+`xhtml:link` entries in the sitemap. The set is reciprocal by construction
+(`alternatesFor()` in `src/i18n/routes.ts`), and `tests/e2e/locale.spec.ts`
+checks it page by page. `npm run seo` fails on an `hreflang` target that was not
+built, a set without the page itself, or a set without `x-default`.
+
+**How the copy was made.** Per language, a glossary (`src/i18n/glossary/<locale>.md`)
+fixes each tool's slug, head term and variants, the shared UI words, and the split
+where two tools share one native search term (each page names its own job and
+links the other in its first paragraph). Each page was then written fresh around
+its head term from the English facts, not translated sentence by sentence, and a
+second pass read every page of a language for literal phrasing, wrong terms,
+register, changed facts, stuffing and vocabulary overlap. Register: tú (es), você
+(pt-BR), du (de), vous (fr).
+
+**Where it lives.** Shared strings in `src/i18n/ui/<locale>.ts`, the home page in
+`src/i18n/home/<locale>.ts`, each tool in `src/i18n/tools/<locale>/<slug>.ts`.
+Adding a page in a language is adding its file; `tests/unit/locale-content.test.ts`
+holds it to the same title, description, length and character rules as English.
+
 ## Not done, and deliberately so
 
 - **No `aggregateRating` schema.** Inventing review counts would earn stars in
   the SERP and be a lie. Add it when real reviews exist.
-- **No `hreflang`.** Single language for now; add it with the first translation.
 - **Analytics and Search Console are not wired up.** They need the live domain.
   Do this on day one after launch: the first three months of query data is what
   makes the next three months of tool choices evidence rather than guesswork.
@@ -107,4 +138,8 @@ architecture rather than from optimisation.
 completeness and content, `tools.json` shape, the AI crawler policy, sitewide
 Organization and SearchAction schema, image sitemap entries, title and
 description length and uniqueness, JSON-LD validity and required types, and
-that no em dash appears in any rendered copy.
+that no em dash appears in any rendered copy, on every English and translated
+page. `tests/e2e/locale.spec.ts` adds, per translated page: `lang`, the six
+reciprocal `hreflang` links, more than 450 words of `main` text, valid JSON-LD
+with `inLanguage`, unique titles and descriptions inside the language, and no
+tool link that leaves the language outside the switcher.
