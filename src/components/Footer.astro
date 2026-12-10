@@ -1,22 +1,45 @@
 ---
-import { CATEGORIES, toolsIn } from '../data/tools';
-import { PRIVACY_LINE, SITE } from '../consts';
+import { toolsIn } from '../data/tools';
+import { SITE } from '../consts';
 import Icon from './Icon.astro';
+import { LOCALES, localeOf } from '../i18n/locales';
+import { strings } from '../i18n/ui';
+import { localePath, localizedCategories, localizeTool, type Alternate } from '../i18n/routes';
+
+interface Props {
+  /** The same page in each language; empty on English-only pages. */
+  alternates?: Alternate[];
+}
+
+const locale = localeOf(Astro.url.pathname);
+const s = strings(locale);
+const refLang = locale === 'en' ? undefined : 'en';
 
 const year = new Date().getFullYear();
+
+const { alternates = [] } = Astro.props;
+const languages = alternates.map((alt) => {
+  const meta = LOCALES.find((l) => l.code === alt.locale)!;
+  return {
+    hreflang: meta.hreflang,
+    name: meta.name,
+    href: new URL(alt.href).pathname,
+    current: alt.locale === locale,
+  };
+});
 ---
 
 <footer class="ftr">
   <div class="wrap">
     <div class="ftr__grid">
       {
-        CATEGORIES.map((category) => (
+        localizedCategories(locale).map((category) => (
           <div class="ftr__col">
             <h3>{category.name}</h3>
             <ul>
-              {toolsIn(category.id).map((tool) => (
+              {toolsIn(category.id).map((tool) => localizeTool(tool, locale)).map((tool) => (
                 <li>
-                  <a href={`/${tool.slug}`}>{tool.name}</a>
+                  <a href={localePath(locale, tool.slug)}>{tool.name}</a>
                 </li>
               ))}
             </ul>
@@ -31,20 +54,47 @@ const year = new Date().getFullYear();
          three empty slots beside it. -->
     <div class="ftr__extra">
       <div class="ftr__col">
-        <h3>Reference</h3>
+        <h3>{s.footer.reference}</h3>
         <ul class="ftr__inline">
-          <li><a href="/loudness-targets">Loudness targets by platform</a></li>
-          <li><a href="/audio-formats">Audio format guide</a></li>
-          <li><a href="/privacy">Privacy</a></li>
-          <li><a href="/terms">Terms</a></li>
-          <li><a href="/support">Support</a></li>
-          <li><a href="/about">About</a></li>
+          <li><a href="/loudness-targets" hreflang={refLang}>{s.footer.loudnessTargets}</a></li>
+          <li><a href="/audio-formats" hreflang={refLang}>{s.footer.formatGuide}</a></li>
+          <li><a href="/privacy" hreflang={refLang}>{s.footer.privacy}</a></li>
+          <li><a href="/terms" hreflang={refLang}>{s.footer.terms}</a></li>
+          <li><a href="/support" hreflang={refLang}>{s.footer.support}</a></li>
+          <li><a href="/about" hreflang={refLang}>{s.footer.about}</a></li>
         </ul>
       </div>
 
+      {
+        /*
+          Plain links, no banner and no redirect: a visitor gets the URL they
+          asked for, and this is the way across to the same page in another
+          language. Shown only when there is somewhere to go.
+        */
+        languages.length > 1 && (
+          <div class="ftr__col">
+            <h3>{s.footer.languages}</h3>
+            <ul class="ftr__inline" data-languages>
+              {languages.map((l) => (
+                <li>
+                  <a
+                    href={l.href}
+                    hreflang={l.hreflang}
+                    lang={l.hreflang}
+                    aria-current={l.current ? 'page' : undefined}
+                  >
+                    {l.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      }
+
       <div class="ftr__col ftr__col--contact">
-        <h3>Something broken?</h3>
-        <p class="ftr__contact">Tell us and we will fix it.</p>
+        <h3>{s.footer.brokenTitle}</h3>
+        <p class="ftr__contact">{s.footer.brokenText}</p>
         <a class="ftr__mail" href={`mailto:${SITE.email}`}>
           <Icon name="envelope-simple" size={15} />
           {SITE.email}
@@ -55,9 +105,9 @@ const year = new Date().getFullYear();
     <div class="ftr__base">
       <span class="privacy">
         <Icon name="shield-check" size={16} />
-        {PRIVACY_LINE}
+        {s.site.privacyLine}
       </span>
-      <span class="ftr__legal">&copy; {year} {SITE.name} · Built by <a class="ftr__studio" href="https://tenmiracle.com">Ten Miracle</a></span>
+      <span class="ftr__legal">&copy; {year} {SITE.name} · {s.footer.builtBy} <a class="ftr__studio" href="https://tenmiracle.com">Ten Miracle</a></span>
     </div>
   </div>
 </footer>

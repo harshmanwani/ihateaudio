@@ -13,25 +13,29 @@
  */
 import Logo from './Logo.astro';
 import Icon from './Icon.astro';
+import { localeOf } from '../i18n/locales';
+import { strings } from '../i18n/ui';
+
+const s = strings(localeOf(Astro.url.pathname)).install;
 ---
 
 <aside class="install" data-pwa-install hidden aria-live="polite">
   <Logo size={34} class="install__mark" />
 
   <div class="install__body">
-    <p class="install__title">Keep it on your home screen</p>
+    <p class="install__title">{s.title}</p>
     <p class="install__text" data-pwa-text>
-      Opens like a real app, and every tool still works with no internet.
+      {s.text}
     </p>
   </div>
 
   <div class="install__actions">
-    <button type="button" class="btn btn--solid btn--sm" data-pwa-go>Install</button>
+    <button type="button" class="btn btn--solid btn--sm" data-pwa-go>{s.install}</button>
     <button
       type="button"
       class="install__close"
       data-pwa-close
-      aria-label="Not now"
+      aria-label={s.notNow}
     >
       <Icon name="x" size={15} />
     </button>
@@ -39,6 +43,8 @@ import Icon from './Icon.astro';
 </aside>
 
 <script>
+  import { t } from '../lib/i18n';
+
   const card = document.querySelector<HTMLElement>('[data-pwa-install]');
   const go = document.querySelector<HTMLButtonElement>('[data-pwa-go]');
   const close = document.querySelector<HTMLElement>('[data-pwa-close]');
@@ -107,8 +113,7 @@ import Icon from './Icon.astro';
   if (isIos && !standalone) {
     if (go) go.hidden = true;
     if (text) {
-      text.textContent =
-        'Tap Share, then Add to Home Screen. Every tool keeps working with no internet.';
+      text.textContent = t('install.textIos');
     }
     setTimeout(show, 25_000);
   }

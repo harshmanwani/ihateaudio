@@ -18,6 +18,10 @@
  * it says.
  */
 import Icon from './Icon.astro';
+import { localeOf } from '../i18n/locales';
+import { strings } from '../i18n/ui';
+
+const s = strings(localeOf(Astro.url.pathname)).runner;
 
 interface Props {
   /** Label on the button, e.g. "Split into stems". */
@@ -49,8 +53,8 @@ interface Props {
 const {
   label,
   hint,
-  busy = 'Working',
-  done = 'Done. Listen below, then download.',
+  busy = s.busy,
+  done = s.done,
   mode = 'gate',
   icon = 'waveform',
 } = Astro.props;
@@ -78,7 +82,7 @@ const {
       <Icon name={icon} size={18} />
       {label}
     </button>
-    <p class="runner__note">Settings changed. Render again to hear them.</p>
+    <p class="runner__note">{s.stale}</p>
   </div>
 
   <div class="runner__busy">
@@ -91,7 +95,7 @@ const {
     <div class="runner__track" data-runner-track>
       <div class="runner__bar" data-runner-bar></div>
     </div>
-    <button type="button" class="btn btn--ghost btn--sm" data-runner-cancel>Cancel</button>
+    <button type="button" class="btn btn--ghost btn--sm" data-runner-cancel>{s.cancel}</button>
   </div>
 
   <div class="runner__done">
@@ -99,7 +103,7 @@ const {
       <Icon name="check-circle" weight="fill" size={19} />
     </span>
     <span class="runner__doneText" data-runner-done>{done}</span>
-    <button type="button" class="btn btn--quiet btn--sm" data-analyze>Run again</button>
+    <button type="button" class="btn btn--quiet btn--sm" data-analyze>{s.again}</button>
   </div>
 </div>
 

@@ -90,6 +90,27 @@ test.describe('structured data', () => {
   }
 });
 
+test.describe('languages', () => {
+  test('English pages carry lang, hreflang and the strings island', async ({ page }) => {
+    await page.goto('/audio-trimmer');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute(
+      'href',
+      'https://ihateaudio.com/audio-trimmer'
+    );
+    await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveCount(1);
+
+    const island = JSON.parse((await page.locator('#i18n').textContent()) ?? '{}');
+    expect(island.locale).toBe('en');
+    expect(island.ui.shell.dropOne).toBe('Drop an audio file here');
+  });
+
+  test('reference pages carry no hreflang', async ({ page }) => {
+    await page.goto('/loudness-targets');
+    await expect(page.locator('link[hreflang]')).toHaveCount(0);
+  });
+});
+
 test.describe('house style', () => {
   test('no em dashes in any rendered copy', async ({ page }) => {
     // A deliberate voice choice: em dashes read as edited-magazine prose, and

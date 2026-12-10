@@ -17,6 +17,11 @@
  * that is exactly what someone deciding whether to spend 64 MB wants to read.
  */
 import Icon from './Icon.astro';
+import { localeOf } from '../i18n/locales';
+import { strings } from '../i18n/ui';
+import { format } from '../lib/i18n';
+
+const s = strings(localeOf(Astro.url.pathname)).ai;
 
 interface Props {
   /** Bytes of weights, for the honest up-front figure. */
@@ -44,9 +49,7 @@ const megabytes = bytes >= 1024 * 1024 ? Math.round(bytes / (1024 * 1024)) : 0;
     </span>
     <div class="setup__text">
       <p class="setup__title">
-        {megabytes > 0
-          ? `This tool needs a ${megabytes} MB download, once`
-          : 'This tool uses AI that runs on your device'}
+        {megabytes > 0 ? format(s.needsDownload, { mb: megabytes }) : s.runsOnDevice}
       </p>
       <p class="setup__body">
         {what}
@@ -54,8 +57,7 @@ const megabytes = bytes >= 1024 * 1024 ? Math.round(bytes / (1024 * 1024)) : 0;
           megabytes > 0 && (
             <>
               {' '}
-              It is saved afterwards, so this only happens once, and from then on the
-              tool works even with no internet.
+              {s.savedOnce}
             </>
           )
         }
@@ -64,14 +66,14 @@ const megabytes = bytes >= 1024 * 1024 ? Math.round(bytes / (1024 * 1024)) : 0;
     </div>
     <button type="button" class="btn btn--solid setup__go" data-ai-start>
       <Icon name="download-simple" size={17} />
-      {megabytes > 0 ? `Set up (${megabytes} MB)` : 'Set up'}
+      {megabytes > 0 ? format(s.setUpSize, { mb: megabytes }) : s.setUp}
     </button>
   </div>
 
   {/* Fetching state. */}
   <div class="setup__loading" data-ai-loading hidden>
     <div class="setup__row">
-      <span class="setup__title" data-ai-phase>Setting up AI audio studio</span>
+      <span class="setup__title" data-ai-phase>{s.settingUp}</span>
       <span class="setup__count tnum" data-ai-count></span>
     </div>
     <div
@@ -84,18 +86,14 @@ const megabytes = bytes >= 1024 * 1024 ? Math.round(bytes / (1024 * 1024)) : 0;
       <div class="setup__bar" data-ai-bar></div>
     </div>
     <p class="setup__body setup__note" data-ai-hint>
-      One time only. Nothing is being uploaded: this is the AI model downloading to
-      your device.
+      {s.oneTime}
     </p>
   </div>
 
   {/* Ready state. */}
   <p class="setup__ready" data-ai-ready hidden>
     <Icon name="check-circle" weight="fill" size={16} />
-    <span
-      >The AI is ready on your device. It works with no internet, and nothing you open
-      here leaves your browser.</span
-    >
+    <span>{s.ready}</span>
   </p>
 </div>
 
