@@ -1,0 +1,29 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import SendPanel from '../components/SendPanel.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './send-audio-on-discord.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('send-audio-on-discord');
+---
+
+<ToolShell
+  tool={tool}
+  action={strings.action}
+  results={true}
+  dropTitle={strings.dropTitle}
+  dropHint={strings.dropHint}
+>
+  <SendPanel destination="discord" />
+</ToolShell>
+
+<script>
+  import { createSendTool } from '../lib/send';
+
+  createSendTool('discord');
+</script>

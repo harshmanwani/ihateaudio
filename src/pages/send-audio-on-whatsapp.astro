@@ -1,7 +1,7 @@
 ---
 import ToolPage from '../layouts/ToolPage.astro';
-import ToolShell from '../components/ToolShell.astro';
-import SendPanel from '../components/SendPanel.astro';
+import SendAudioOnWhatsapp from '../tools/send-audio-on-whatsapp.astro';
+import { en } from '../tools/send-audio-on-whatsapp.strings';
 import { getTool } from '../data/tools';
 
 const tool = getTool('send-audio-on-whatsapp');
@@ -46,16 +46,8 @@ const faq = [
 ];
 ---
 
-<ToolPage slug={tool.slug} steps={steps} faq={faq}>
-  <ToolShell
-    tool={tool}
-    action="Make it fit"
-    results={true}
-    dropTitle="Drop the file WhatsApp refused"
-    dropHint="any size. It is read on your device, not uploaded"
-  >
-    <SendPanel destination="whatsapp" />
-  </ToolShell>
+<ToolPage slug={tool.slug} steps={steps} faq={faq} toolStrings={en}>
+  <SendAudioOnWhatsapp strings={en} />
 
   <Fragment slot="about">
     <h2>Where the 16 megabytes comes from</h2>
@@ -113,9 +105,3 @@ const faq = [
     </p>
   </Fragment>
 </ToolPage>
-
-<script>
-  import { createSendTool } from '../lib/send';
-
-  createSendTool('whatsapp');
-</script>
