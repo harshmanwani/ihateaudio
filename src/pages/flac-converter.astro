@@ -1,8 +1,8 @@
 ---
 import ToolPage from '../layouts/ToolPage.astro';
-import ToolShell from '../components/ToolShell.astro';
+import FlacConverter from '../tools/flac-converter.astro';
+import { en } from '../tools/flac-converter.strings';
 import { getTool } from '../data/tools';
-import ConversionPanel from '../components/ConversionPanel.astro';
 
 const tool = getTool('flac-converter');
 
@@ -45,47 +45,8 @@ const faq = [
 ];
 ---
 
-<ToolPage slug={tool.slug} steps={steps} faq={faq}>
-  <ToolShell tool={tool} action="Convert to FLAC">
-    <ConversionPanel
-      hint="FLAC size depends on the material. Sparse or quiet recordings compress much further than dense ones, so treat the estimate as approximate."
-    />
-
-    <div class="controls">
-      <div class="controls__head">
-        <span class="controls__title">Lossless output</span>
-        <span class="hint">No bitrate to choose, nothing is discarded.</span>
-      </div>
-
-      <div class="controls__full">
-        <div class="note note--info">
-          <div class="note__body">
-            <div class="note__title">The FLAC encoder loads once</div>
-            <div>
-              No browser can write FLAC on its own, so the first conversion of
-              your session downloads an encoder of about 31 MB from this site.
-              Your file stays in the tab throughout. Later conversions reuse the
-              encoder and start straight away.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="controls__full">
-        <div class="note note--warn">
-          <div class="note__body">
-            <div class="note__title">Only worth doing from a lossless source</div>
-            <div>
-              If the file you dropped in is an MP3, M4A, OGG or Opus, the audio
-              has already been through a lossy encoder and the damage is
-              permanent. FLAC will preserve it perfectly and hand you a much
-              larger file for no gain. Convert from WAV, AIFF or a CD rip.
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </ToolShell>
+<ToolPage slug={tool.slug} steps={steps} faq={faq} toolStrings={en}>
+  <FlacConverter strings={en} />
 
   <Fragment slot="about">
     <h2>How lossless compression is possible at all</h2>
@@ -143,22 +104,3 @@ const faq = [
     </p>
   </Fragment>
 </ToolPage>
-
-<script>
-  import { createTool } from '../lib/tool';
-  import { wireConversionPanel } from '../lib/conversion';
-
-  createTool({
-    suffix: 'flac',
-    onReady(_ctx, runtime) {
-      wireConversionPanel(runtime);
-    },
-    formats: ['flac'],
-    defaultFormat: 'flac',
-
-    // FLAC encoding happens in the export step; every sample passes through.
-    process(ctx) {
-      return ctx.buffer;
-    },
-  });
-</script>

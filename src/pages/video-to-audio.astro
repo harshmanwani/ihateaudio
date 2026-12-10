@@ -1,8 +1,8 @@
 ---
 import ToolPage from '../layouts/ToolPage.astro';
-import ToolShell from '../components/ToolShell.astro';
+import VideoToAudio from '../tools/video-to-audio.astro';
+import { en } from '../tools/video-to-audio.strings';
 import { getTool } from '../data/tools';
-import ConversionPanel from '../components/ConversionPanel.astro';
 
 const tool = getTool('video-to-audio');
 
@@ -45,46 +45,8 @@ const faq = [
 ];
 ---
 
-<ToolPage slug={tool.slug} steps={steps} faq={faq}>
-  <ToolShell
-    tool={tool}
-    video
-    action="Extract audio"
-    dropTitle="Drop a video file here"
-    dropHint="only the soundtrack is read, the picture is ignored"
-  >
-    <ConversionPanel
-      hint="Only the soundtrack is read, the picture is discarded. The output length matches the video exactly."
-    />
-
-    <div class="controls">
-      <div class="controls__head">
-        <span class="controls__title">Extraction</span>
-        <span class="hint">The picture is ignored; only the audio track is read.</span>
-      </div>
-
-      <div class="controls__full">
-        <div class="note note--info">
-          <div class="note__body">
-            <div class="note__title">Most videos need no converter download</div>
-            <div>
-              MP4, M4V, MOV and WEBM are read by the browser's own media engine,
-              so their soundtracks are extracted instantly. MKV, AVI, WMV and FLV
-              are not, and neither are MP4 files whose audio is AC-3 or DTS, for
-              those, the audio converter loads a fuller decoder on demand.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="controls__full">
-        <p class="hint">
-          Pick MP3 for something you just want to listen to, or WAV if the audio
-          is going into an editor next. Both write without any download.
-        </p>
-      </div>
-    </div>
-  </ToolShell>
+<ToolPage slug={tool.slug} steps={steps} faq={faq} toolStrings={en}>
+  <VideoToAudio strings={en} />
 
   <Fragment slot="about">
     <h2>A video file is a box with two things in it</h2>
@@ -143,24 +105,3 @@ const faq = [
     </p>
   </Fragment>
 </ToolPage>
-
-<script>
-  import { createTool } from '../lib/tool';
-  import { wireConversionPanel } from '../lib/conversion';
-
-  createTool({
-    suffix: 'audio',
-    onReady(_ctx, runtime) {
-      wireConversionPanel(runtime);
-    },
-    video: true,
-    defaultFormat: 'mp3',
-    formats: ['mp3', 'wav', 'm4a', 'ogg', 'opus', 'flac'],
-
-    // Browsers decode the audio track of MP4, MOV and WEBM natively, so the
-    // shared decode path already produced the soundtrack — nothing to do here.
-    process(ctx) {
-      return ctx.buffer;
-    },
-  });
-</script>

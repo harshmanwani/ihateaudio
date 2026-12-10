@@ -1,0 +1,106 @@
+---
+import ToolShell from '../components/ToolShell.astro';
+import { getTool } from '../data/tools';
+import type { Ui } from './wav-converter.strings';
+
+interface Props {
+  strings: Ui;
+}
+
+const { strings } = Astro.props;
+const tool = getTool('wav-converter');
+---
+
+<ToolShell tool={tool} action={strings.action}>
+  <div class="controls">
+    <div class="controls__head">
+      <span class="controls__title">{strings.title}</span>
+      <span class="hint">{strings.titleHint}</span>
+    </div>
+
+    <div class="field">
+      <span class="label" id="depth-label">{strings.bitDepth}</span>
+      <div class="seg" role="group" aria-labelledby="depth-label">
+        <button type="button" class="seg__btn" data-depth="16" aria-pressed="true">
+          {strings.depth16}
+        </button>
+        <button type="button" class="seg__btn" data-depth="24" aria-pressed="false">
+          {strings.depth24}
+        </button>
+        <button type="button" class="seg__btn" data-depth="32" aria-pressed="false">
+          {strings.depth32}
+        </button>
+      </div>
+      <!-- The shared runtime reads the depth from this control; the buttons
+           above drive it, since a button group has no value of its own. -->
+      <input type="hidden" data-control="bitdepth" value="16" />
+    </div>
+
+    <div class="field">
+      <span class="label">{strings.dynamicRange}</span>
+      <p class="hint" data-depth-note>{strings.note16}</p>
+    </div>
+  </div>
+</ToolShell>
+
+<script>
+  import { createTool } from '../lib/tool';
+  import { toolText } from '../lib/i18n';
+
+  const DEPTH_NOTES: Record<string, string> = {
+    '16': toolText('note16'),
+    '24': toolText('note24'),
+    '32': toolText('note32'),
+  };
+
+  const tool = createTool({
+    suffix: toolText('suffix'),
+    formats: ['wav'],
+    defaultFormat: 'wav',
+
+    agent: {
+      name: 'set_wav_bit_depth',
+      description:
+        'Choose the bit depth of the WAV that is written: 16 is CD quality and the safe default, 24 is the studio hand-off standard, 32 is IEEE float that stores the engine values exactly. The pressed button, the dynamic-range note and the projected file size in the export bar update at once; nothing is saved until export_download is called.',
+      params: [
+        {
+          key: 'bitDepth',
+          description: 'Bits per sample: "16", "24" or "32" (32 is IEEE float).',
+          type: 'string',
+          enum: ['16', '24', '32'],
+          apply: (value, runtime) =>
+            runtime.root.querySelector<HTMLButtonElement>(`[data-depth="${value}"]`)?.click(),
+        },
+      ],
+    },
+
+    // The runtime reads data-control="bitdepth" and writes the WAV itself, so
+    // the decoded samples pass straight through.
+    process(ctx) {
+      return ctx.buffer;
+    },
+  });
+
+  if (tool) {
+    const root = tool.root;
+    const note = root.querySelector<HTMLElement>('[data-depth-note]');
+    const store = root.querySelector<HTMLInputElement>('[data-control="bitdepth"]');
+    const format = root.querySelector<HTMLSelectElement>('[data-format]');
+    const buttons = root.querySelectorAll<HTMLButtonElement>('[data-depth]');
+
+    buttons.forEach((button) => {
+      button.addEventListener('click', () => {
+        const depth = button.dataset.depth ?? '16';
+        if (store) store.value = depth;
+
+        buttons.forEach((other) => {
+          other.setAttribute('aria-pressed', String(other === button));
+        });
+        if (note) note.textContent = DEPTH_NOTES[depth] ?? DEPTH_NOTES['16'];
+
+        // Nudges the export bar to re-estimate the size at the new depth.
+        format?.dispatchEvent(new Event('change'));
+      });
+    });
+  }
+</script>

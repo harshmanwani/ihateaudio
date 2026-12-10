@@ -1,8 +1,8 @@
 ---
 import ToolPage from '../layouts/ToolPage.astro';
-import ToolShell from '../components/ToolShell.astro';
+import OggConverter from '../tools/ogg-converter.astro';
+import { en } from '../tools/ogg-converter.strings';
 import { getTool } from '../data/tools';
-import ConversionPanel from '../components/ConversionPanel.astro';
 
 const tool = getTool('ogg-converter');
 
@@ -41,41 +41,8 @@ const faq = [
 ];
 ---
 
-<ToolPage slug={tool.slug} steps={steps} faq={faq}>
-  <ToolShell tool={tool} action="Convert to OGG">
-    <ConversionPanel
-      hint="Vorbis sits close to AAC in quality. 128 kbps is the usual choice for game and web audio."
-    />
-
-    <div class="controls">
-      <div class="controls__head">
-        <span class="controls__title">Vorbis output</span>
-        <span class="hint">Bitrate is set in the export bar below.</span>
-      </div>
-
-      <div class="controls__full">
-        <div class="note note--info">
-          <div class="note__body">
-            <div class="note__title">The Vorbis encoder loads once</div>
-            <div>
-              Vorbis has no encoder built into any browser, so the first OGG of
-              your session pulls a converter of about 31 MB from this site. The
-              audio itself never leaves the tab, and every OGG after the first
-              one encodes without any further wait.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="controls__full">
-        <p class="hint">
-          Game engines are the most common destination for these files. Unity and
-          Godot both accept .ogg directly and will not re-compress it, so what
-          you export here is what ships.
-        </p>
-      </div>
-    </div>
-  </ToolShell>
+<ToolPage slug={tool.slug} steps={steps} faq={faq} toolStrings={en}>
+  <OggConverter strings={en} />
 
   <Fragment slot="about">
     <h2>A codec written to be free</h2>
@@ -141,22 +108,3 @@ const faq = [
     </p>
   </Fragment>
 </ToolPage>
-
-<script>
-  import { createTool } from '../lib/tool';
-  import { wireConversionPanel } from '../lib/conversion';
-
-  createTool({
-    suffix: 'ogg',
-    onReady(_ctx, runtime) {
-      wireConversionPanel(runtime);
-    },
-    formats: ['ogg'],
-    defaultFormat: 'ogg',
-
-    // Vorbis encoding happens in the export step; the samples pass through.
-    process(ctx) {
-      return ctx.buffer;
-    },
-  });
-</script>
