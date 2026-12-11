@@ -1,9 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
 import { TOOLS, CATEGORIES } from '../../src/data/tools';
 import { FFMPEG_CORE_VERSION } from '../../src/lib/audio/ffmpeg-version';
-import { LOCALE_PATHS } from './locales';
+import { LOCALE_PATHS, LOCALES } from './locales';
 
-const STATIC_PAGES = ['/', '/loudness-targets', '/audio-formats', '/about', '/privacy', '/terms', '/support'];
+/**
+ * Typed out rather than imported: src/consts.ts reads import.meta.env, which
+ * does not exist under Playwright. It must match CLAUDE_LISTING there.
+ */
+const CLAUDE_LISTING = 'https://claude.ai/plugins/id/plugin_018wiygSbWVewB2F2bDC6Cdd';
+
+const STATIC_PAGES = ['/','/loudness-targets', '/audio-formats', '/about', '/privacy', '/terms', '/support'];
 // English pages, then every translated home and tool page.
 const ALL_PATHS = [...STATIC_PAGES, ...TOOLS.map((tool) => `/${tool.slug}`), ...LOCALE_PATHS];
 
@@ -314,6 +320,21 @@ test.describe('navigation', () => {
       .toBeGreaterThan(0);
   });
 
+  test('every homepage links to the Claude connector in its own language', async ({ page }) => {
+    const seen = new Set<string>();
+    for (const prefix of ['', ...LOCALES.map((l) => l.prefix)]) {
+      await page.goto(`${prefix}/`);
+      const link = page.locator('.hero [data-claude-listing]');
+      await expect(link, `${prefix || '/'} has no Claude line`).toHaveAttribute('href', CLAUDE_LISTING);
+      await expect(link).toHaveAttribute('rel', 'noopener');
+      const text = (await link.innerText()).trim();
+      expect(text).toContain('Claude');
+      seen.add(text);
+    }
+    // One line per language, so no home fell back to the English copy.
+    expect(seen.size).toBe(LOCALES.length + 1);
+  });
+
   test('homepage trust band and FAQ are present after the grid', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.trust h2')).toContainText(/never leaves your/i);
@@ -386,6 +407,10 @@ test.describe('discoverability', () => {
     expect(body).toMatch(/BS\.1770/);
     expect(body).toMatch(/device memory/i);
     expect(body).toContain('/tools.json');
+    // The MCP server and the Claude directory listing, so an assistant asked
+    // "can I use this in Claude?" answers from the file rather than guessing.
+    expect(body).toContain('https://ihateaudio.com/mcp');
+    expect(body).toContain(CLAUDE_LISTING);
     // Every tool should be listed, or an assistant will recommend a subset.
     for (const tool of TOOLS) {
       expect(body, `llms.txt omits ${tool.slug}`).toContain(`/${tool.slug})`);
@@ -697,6 +722,14 @@ test.describe('analytics', () => {
     expect(rule('/workers/*')).toContain('Cross-Origin-Embedder-Policy: require-corp');
   });
 
+  test('the support page sends Claude users to the directory listing', async ({ page }) => {
+    await page.goto('/support');
+    await expect(page.locator('#claude')).toHaveText(/in Claude/);
+    await expect(page.locator('[data-claude-listing]')).toHaveAttribute('href', CLAUDE_LISTING);
+    // Other MCP clients still need the bare server URL.
+    await expect(page.locator('main')).toContainText('https://ihateaudio.com/mcp');
+  });
+
   test('the privacy page describes what is actually collected', async ({ page }) => {
     // If the analytics config changes, this page has to change with it. A stale
     // "no cookies are set" would be the single most damaging sentence on the
@@ -713,7 +746,7 @@ test.describe('analytics', () => {
     // The ChatGPT app uploads audio to our server. The plugin listing points
     // reviewers and users here, so the page must say so and say when it is
     // deleted, rather than claim that nothing ever leaves the device.
-    expect(text).toMatch(/iHateAudio in ChatGPT/);
+    expect(text).toMatch(/iHateAudio from ChatGPT, Claude/);
     expect(text).toMatch(/deleted automatically one day/i);
   });
 });

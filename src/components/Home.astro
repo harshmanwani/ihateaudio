@@ -11,6 +11,7 @@ import { localeOf } from '../i18n/locales';
 import { localePath, localizedCategories, localizeTool } from '../i18n/routes';
 import type { HomeCopy } from '../i18n/home/en';
 import { format } from '../lib/i18n';
+import { CLAUDE_LISTING } from '../consts';
 
 interface Props {
   home: HomeCopy;
@@ -89,6 +90,25 @@ const fold = (text: string): string =>
       <div>
         <h1>{home.h1}</h1>
         <p class="hero__sub">{format(home.lede, { n: TOOLS.length })}</p>
+        {/*
+          The Claude connector. A quiet line in the site's own green, not a
+          second pill: the pill above points to another product, and this is the
+          same tools reached another way. It links straight to the listing
+          rather than to /support, because the support page is English only.
+        */}
+        <a
+          class="hero__claude"
+          href={CLAUDE_LISTING}
+          target="_blank"
+          rel="noopener"
+          data-claude-listing
+        >
+          <Icon name="plugs-connected" size={16} />
+          {/* The arrow sits inside the text so that, when a longer language
+              wraps on a phone, it follows the last word instead of floating at
+              the far edge. */}
+          <span>{home.claude}<Icon name="arrow-up-right" size={12} class="hero__claudego" /></span>
+        </a>
         {/* Filled in by the script below only in a browser that hosts WebMCP. */}
         <p class="hero__agent" data-agent-status role="status" hidden></p>
       </div>
@@ -301,6 +321,42 @@ const fold = (text: string): string =>
      long edges regardless of aspect ratio, which is what a wide pill needs. The
      static hairline underneath means the border never disappears between
      passes. */
+  .hero__claude {
+    display: inline-flex;
+    /* Top, not centre: on a wrapped line the plug belongs to the first line. */
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: var(--s3);
+    font-size: var(--t-small);
+    font-weight: 550;
+    line-height: 1.4;
+    text-decoration: none;
+  }
+
+  .hero__claude > :global(svg) {
+    flex: none;
+    /* 13px text at 1.4 is an 18px line; this centres the 16px plug on it. */
+    margin-top: 1px;
+  }
+
+  .hero__claude span {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklch, var(--brand) 32%, transparent);
+    text-underline-offset: 0.18em;
+    transition: text-decoration-color var(--dur-micro) var(--ease);
+  }
+
+  .hero__claude:hover span {
+    text-decoration-color: currentColor;
+  }
+
+  .hero__claude :global(.hero__claudego) {
+    display: inline;
+    margin-left: 4px;
+    vertical-align: -1px;
+    opacity: 0.7;
+  }
+
   .hero__agent {
     margin: var(--s2) 0 0;
     color: var(--accent-ink, var(--ink-2));
@@ -438,6 +494,14 @@ const fold = (text: string): string =>
     .querySelector<HTMLAnchorElement>('[data-crosspromo]')
     ?.addEventListener('click', () => {
       track('crosspromo_click', { to: 'superframes', placement: 'home-hero' });
+    });
+
+  // Its own event rather than another crosspromo_click: that one counts trips
+  // to a sister product, and mixing the two would break its trend line.
+  document
+    .querySelector<HTMLAnchorElement>('[data-claude-listing]')
+    ?.addEventListener('click', () => {
+      track('claude_listing_click', { placement: 'home-hero' });
     });
 
   const search = document.querySelector<HTMLInputElement>('#tool-search');

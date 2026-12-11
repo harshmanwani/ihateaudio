@@ -6,6 +6,7 @@ export default {
   crosspromo: 'Du willst Videos bearbeiten? Probier {site}',
   h1: 'Audio bearbeiten nervt. Wir machen es erträglicher.',
   lede: '{n} Werkzeuge, die direkt hier in deinem Browser laufen. Datei hineinziehen, bearbeitet zurückbekommen. Kein Hochladen, keine Anmeldung, alles kostenlos.',
+  claude: 'Du nutzt Claude? Füge diese Werkzeuge als Konnektor hinzu',
   searchPlaceholder: '{n} Werkzeuge durchsuchen …',
   searchLabel: 'Werkzeuge durchsuchen',
   filterLabel: 'Werkzeuge nach Kategorie filtern',

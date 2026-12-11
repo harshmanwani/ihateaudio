@@ -10,6 +10,7 @@ export default {
   crosspromo: 'Besoin de monter une vidéo ? Essayez {site}',
   h1: 'Éditer de l’audio est pénible. Nous le rendons plus simple.',
   lede: '{n} outils qui tournent ici, dans votre navigateur. Déposez un fichier, récupérez-le corrigé. Aucun envoi, aucune inscription, tout est gratuit.',
+  claude: 'Vous utilisez Claude ? Ajoutez ces outils comme connecteur',
   searchPlaceholder: 'Rechercher parmi {n} outils…',
   searchLabel: 'Rechercher un outil',
   filterLabel: 'Filtrer les outils par catégorie',

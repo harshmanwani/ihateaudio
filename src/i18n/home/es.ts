@@ -10,6 +10,7 @@ export default {
   crosspromo: '¿Necesitas editar video? Prueba {site}',
   h1: 'Editar audio es un suplicio. Nosotros lo hacemos más llevadero.',
   lede: '{n} herramientas que funcionan aquí mismo, en tu navegador. Suelta un archivo y recíbelo arreglado. Sin subir nada, sin registro y todo gratis.',
+  claude: '¿Usas Claude? Añade estas herramientas como conector',
   searchPlaceholder: 'Buscar entre {n} herramientas…',
   searchLabel: 'Buscar herramientas',
   filterLabel: 'Filtrar herramientas por categoría',

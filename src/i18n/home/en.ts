@@ -13,6 +13,8 @@ export const en = {
   crosspromo: 'Need to edit video? Try {site}',
   h1: 'Audio editing is miserable. We make it less so.',
   lede: '{n} tools that run right here in your browser. Drop a file in, get it back fixed. No uploads, no signup, everything free.',
+  /** The hero's link to the Claude connector listing. Plain text, no markup. */
+  claude: 'Using Claude? Add these tools as a connector',
   searchPlaceholder: 'Search {n} tools…',
   searchLabel: 'Search tools',
   filterLabel: 'Filter tools by category',

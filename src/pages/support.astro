@@ -1,6 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
-import { SITE } from '../consts';
+import { SITE, CLAUDE_LISTING } from '../consts';
 
 const schema = [
   {
@@ -61,28 +61,36 @@ const schema = [
       the tool, runs it, and gives you a link to the result.
     </p>
 
-    <h2>Using iHateAudio from Claude or another MCP client</h2>
+    <h2 id="claude">Using iHateAudio in Claude</h2>
     <p>
-      Every tool is also available to any assistant that supports MCP, through
-      one server: <code>https://ihateaudio.com/mcp</code>. It needs no account
-      and no key.
+      iHateAudio is in Claude's connector directory. It needs no account with
+      us and no key.
     </p>
     <ol>
       <li>
-        In Claude, open Settings, then Connectors, and add a custom connector
-        named iHateAudio with the URL <code>https://ihateaudio.com/mcp</code>.
-        Other clients have their own place to add an MCP server by URL.
+        <a href={CLAUDE_LISTING} target="_blank" rel="noopener" data-claude-listing
+          >Open iHateAudio in Claude's directory</a
+        > and add it.
       </li>
       <li>
-        Give the assistant a public HTTPS link to the file, one that downloads
-        the file directly (a Dropbox link ending in <code>dl=1</code> works, a
-        page that shows a player does not).
+        Give Claude a public HTTPS link to the file, one that downloads the file
+        directly (a Dropbox link ending in <code>dl=1</code> works, a page that
+        shows a player does not).
       </li>
       <li>
-        Say what you want done. The assistant picks the tool, runs it, and gives
-        you a link to the result.
+        Say what you want done. Claude picks the tool, runs it, and gives you a
+        link to the result.
       </li>
     </ol>
+
+    <h2>Using iHateAudio from another MCP client</h2>
+    <p>
+      Every tool is also available to any assistant that supports MCP, through
+      one server: <code>https://ihateaudio.com/mcp</code>. It needs no account
+      and no key. Add that URL where your client adds an MCP server, then give
+      the assistant a direct link to the file and say what you want done, as in
+      Claude.
+    </p>
 
     <h2>Limits, in every assistant</h2>
     <ul>

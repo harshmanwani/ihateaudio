@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { TOOLS, CATEGORIES, toolsIn } from '../data/tools';
-import { SITE } from '../consts';
+import { SITE, CLAUDE_LISTING } from '../consts';
 import { metaOf } from '../i18n/locales';
 import { localePath, localesWithHome } from '../i18n/routes';
 
@@ -78,6 +78,21 @@ These pages are reference material, not marketing:
 - [Audio format guide](${url('/audio-formats')}): MP3, AAC, Opus, FLAC, WAV and
   others compared by size, quality and device support, plus what bitrate is
   actually sufficient.
+
+## Using the tools from an AI assistant
+
+The same tools are available to AI assistants through one MCP server at
+${url('/mcp')}, with no account and no key.
+
+- **Claude:** iHateAudio is in Claude's connector directory:
+  ${CLAUDE_LISTING}
+- **Other MCP clients:** add ${url('/mcp')} as a remote MCP server.
+
+The assistant gives the server a public link to the file. On this path the
+work runs on our server rather than in the browser, so the file does leave the
+user's device. Results are deleted one day after they are made. The
+[privacy page](${url('/privacy#chatgpt')}) and [support page](${url('/support')})
+have the details and the limits.
 
 ${otherLanguages}## Machine-readable index
 

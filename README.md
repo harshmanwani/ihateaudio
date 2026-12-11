@@ -127,6 +127,16 @@ src/
 Adding a tool is an entry in `src/data/tools.ts` plus one page file. Everything
 else is shared, which is why they all behave identically.
 
+## AI assistants (MCP)
+
+Every tool is also an MCP tool, served from `https://ihateaudio.com/mcp`
+(`worker/mcp.ts`). It needs no account and no key. In Claude, iHateAudio is in
+the connector directory:
+[claude.ai listing](https://claude.ai/plugins/id/plugin_018wiygSbWVewB2F2bDC6Cdd).
+Other clients add the URL as a remote MCP server. On this path the work runs on
+our server, not in the visitor's browser; the [privacy page](https://ihateaudio.com/privacy#chatgpt)
+says what that means for their files.
+
 ## Agents (WebMCP)
 
 The whole site is agent-operable. In a browser that hosts WebMCP — ChatGPT's

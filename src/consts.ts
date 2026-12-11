@@ -37,5 +37,13 @@ export const ANALYTICS = {
   googleVerification: import.meta.env.PUBLIC_GOOGLE_VERIFICATION ?? '',
 } as const;
 
+/**
+ * iHateAudio's listing in Claude's connector directory, live since 11 Dec 2026.
+ * It opens inside claude.ai, so a visitor who is not signed in to Claude is
+ * asked to sign in first. claude.com/marketplace had no public page for it on
+ * the day it went live.
+ */
+export const CLAUDE_LISTING = 'https://claude.ai/plugins/id/plugin_018wiygSbWVewB2F2bDC6Cdd';
+
 /** Repeated verbatim across the site because it is the actual differentiator. */
 export const PRIVACY_LINE = 'Your file stays on your device. Always.';
