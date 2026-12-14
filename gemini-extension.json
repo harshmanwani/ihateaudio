@@ -1,0 +1,11 @@
+{
+  "name": "ihateaudio",
+  "version": "0.3.0",
+  "description": "49 audio tools: trim, convert, normalize, remove vocals, split stems, transcribe, and more.",
+  "mcpServers": {
+    "ihateaudio": {
+      "httpUrl": "https://ihateaudio.com/mcp"
+    }
+  },
+  "contextFileName": "GEMINI.md"
+}
